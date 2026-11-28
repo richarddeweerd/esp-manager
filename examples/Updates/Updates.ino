@@ -9,7 +9,8 @@
 // Public Key it prints below. For each release, raise kFirmwareVersion, build, then sign the image
 // and write its Manifest:
 //   scripts/sign-firmware.py sign --key signing-key.pem --version 1.1.0 firmware.bin
-// and put stable.json and firmware.bin in the server folder.
+// and put stable.json and firmware.bin in the server folder. A Manifest is signed for one Update
+// Channel: for an Owner who picks "beta", sign with --channel beta, which writes beta.json.
 
 #include <Arduino.h>
 #include <EspManager.h>
@@ -21,8 +22,8 @@ EspManager esp;
 
 constexpr const char* kFirmwareVersion = "1.0.0";
 
-// Replace this with your own Public Key. Images that aren't signed with its Signing Key are
-// refused.
+// Replace this with your own Public Key. Manifests that aren't signed with its Signing Key are
+// refused before anything is downloaded.
 constexpr const char* kPublicKey = R"(-----BEGIN PUBLIC KEY-----
 REPLACE WITH THE PUBLIC KEY FROM scripts/sign-firmware.py new-key
 -----END PUBLIC KEY-----
