@@ -433,10 +433,13 @@ const tabs = {
     const checking = u.state === "checking" || S.updateBusy === "check";
     let found = "";
     if (u.available.version) {
+      const down = u.available.downgrade;
       const notes = u.available.notes ? `<p class="notes">${esc(u.available.notes)}</p>` : "";
-      found = `<div class="hero"><div class="sub">${esc(STRINGS.newVersion)}</div>
-        <div class="big">${esc(`${u.installed} → ${u.available.version}`)}</div></div>${notes}
-        <button class="btn block" data-update="confirm" ${S.updateBusy ? "disabled" : ""}>${esc(STRINGS.installUpdate)}</button>`;
+      const title = down ? STRINGS.downgradeTo.replace("{version}", u.available.version) : STRINGS.newVersion;
+      const warning = down ? `<p class="error">${esc(STRINGS.downgradeWarning)}</p>` : "";
+      found = `<div class="hero"><div class="sub">${esc(title)}</div>
+        <div class="big">${esc(`${u.installed} → ${u.available.version}`)}</div></div>${warning}${notes}
+        <button class="btn block" data-update="confirm" ${S.updateBusy ? "disabled" : ""}>${esc(down ? STRINGS.installDowngrade : STRINGS.installUpdate)}</button>`;
     } else if (S.checked && !checking && u.lastError.code === "none") {
       found = `<p class="muted">${esc(STRINGS.upToDate)}</p>`;
     }
@@ -509,11 +512,14 @@ function networkSheet() {
 function sheet() {
   if (S.netSheet) return networkSheet();
   if (S.updateConfirm && S.updates) {
-    const version = S.updates.available.version;
+    const { version, downgrade } = S.updates.available;
+    const button = downgrade ? STRINGS.installDowngrade : STRINGS.installUpdate;
+    const lead = (downgrade ? STRINGS.downgradeConfirm : STRINGS.installConfirm).replace("{version}", version);
+    const warning = downgrade ? `<p class="error">${esc(STRINGS.downgradeWarning)}</p>` : "";
     return `<div class="scrim" data-sheet="cancel"><div class="sheet" role="dialog" aria-modal="true">
-      <div class="grab"></div><h2>${esc(STRINGS.installUpdate)}</h2>
-      <p class="lead">${esc(STRINGS.installConfirm.replace("{version}", version))}</p>
-      <div class="foot"><button class="btn block" data-update="install">${esc(STRINGS.installUpdate)}</button>
+      <div class="grab"></div><h2>${esc(button)}</h2>
+      <p class="lead">${esc(lead)}</p>${warning}
+      <div class="foot"><button class="btn block${downgrade ? " danger" : ""}" data-update="install">${esc(button)}</button>
         <button class="btn secondary block" data-sheet="cancel">${esc(STRINGS.cancel)}</button></div></div></div>`;
   }
   if (!S.action) return "";

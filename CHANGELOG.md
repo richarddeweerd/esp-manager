@@ -4,6 +4,21 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-11-28
+
+Signed Manifests and downgrades.
+
+### Changed
+
+- Signed Manifests (#48): the signature now covers what the device decides on. `manifestSignature` signs a fixed text built from the Manifest's `version`, `size`, `sha256`, `minimumVersion`, `downgradeFrom`, `notes` and the device's own Update Channel, and the device checks it right after fetching the Manifest, before it downloads anything. An old signed image relabelled as a newer version, or a Manifest signed for another channel, is refused with `SignatureInvalid`. With a Public Key set, a Manifest without `manifestSignature` (written by the 0.6.0 script) is refused with `Unsigned`: sign your Manifests again. The image's own `signature` is no longer checked; the signed `sha256` pins the image.
+- `scripts/sign-firmware.py sign` (#48) takes `--channel` (default `stable`, which also names the file it writes) and writes `manifestSignature`, plus the old `signature` for devices on 0.6.0 unless `--no-legacy-signature`. `scripts/sign-firmware.py statement` prints the bytes a Manifest's signature covers.
+
+### Added
+
+- Downgrades (#48): `esp.updates().allowDowngrade()` lets a Manifest offer an older version, when its signed `downgradeFrom` names the installed version exactly (`sign-firmware.py sign --downgrade-from 1.1.0,1.1.1`, at most 8 versions, each newer than `--version`). `UpdateInfo`, `available()`, `lastResult()`, `esp.status().update` and `GET /api/updates` report `downgrade`, and the history record keeps it (a new key, `downgrade`, in `espmgr-ota`).
+- The Management Interface's *Updates* tab shows a downgrade as *Downgrade to x.y.z*, warns that settings saved by the newer firmware may not be understood by the older one, and labels the button *Install downgrade* (#49).
+- `test_hw_ota` (#48) refuses a relabelled Manifest and one signed for another channel before downloading, with the real ECDSA check, and an image that doesn't match the signed SHA-256 after downloading.
+
 ## [0.6.0] - 2026-11-28
 
 Firmware updates.
@@ -79,7 +94,8 @@ The first release: connecting, setup from a phone and an optional management pag
 - Examples: `Basic`, and `Button`, which opens the Provisioning Portal on a short press of the BOOT button and starts a Network Reset or Factory Reset when it's held (#20).
 - Hardware interfaces (`WifiDriver`, `Storage`, `Clock`, `HttpServer`, `LogSink`, `System`) with ESP32 implementations, fakes and host unit tests, plus on-device tests and the scripts to build and run them (#3, #28).
 
-[Unreleased]: https://github.com/richarddeweerd/esp-manager/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/richarddeweerd/esp-manager/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/richarddeweerd/esp-manager/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/richarddeweerd/esp-manager/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/richarddeweerd/esp-manager/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/richarddeweerd/esp-manager/compare/v0.3.0...v0.4.0

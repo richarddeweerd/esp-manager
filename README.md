@@ -22,7 +22,7 @@ void loop()
 
 That's the whole [Basic example](examples/Basic). On a new board it opens a Wi-Fi access point with a setup page; once the Owner has picked a network there, the device joins it, and after every restart it reconnects by itself.
 
-Version `0.6.0`. The API may still change before `1.0.0`; see [CHANGELOG.md](CHANGELOG.md).
+Version `0.7.0`. The API may still change before `1.0.0`; see [CHANGELOG.md](CHANGELOG.md).
 
 - [What it does](#what-it-does)
 - [Terms](#terms)
@@ -73,7 +73,7 @@ platform = https://github.com/pioarduino/platform-espressif32/releases/download/
 framework = arduino
 board = esp32dev
 monitor_speed = 115200
-lib_deps = richarddeweerd/EspManager@^0.6.0
+lib_deps = richarddeweerd/EspManager@^0.7.0
 ```
 
 Keep the `richarddeweerd/` part: the Registry also has two older ESP8266 libraries called ESPManager and espManager, which are something else.
@@ -464,7 +464,7 @@ This adds a **Time** Section to the [Settings](#settings), with every named zone
 
 ### Firmware updates
 
-The device can update itself from your own web server, the Update Server. It reads a small JSON file there, the Manifest, and when that names a newer version it downloads the image over HTTPS into the board's other app slot, checks it, and restarts into it. Every image is signed with your Signing Key, so the device installs nothing that didn't come from you, and new firmware has to prove it starts before the old one is given up.
+The device can update itself from your own web server, the Update Server. It reads a small JSON file there, the Manifest, and when that names a newer version it downloads the image over HTTPS into the board's other app slot, checks it, and restarts into it. Every Manifest is signed with your Signing Key, and the signature covers the version, the image's size and SHA-256, the channel and the notes. So the device installs nothing that didn't come from you, and not an old build of yours relabelled as a new one. New firmware has to prove it starts before the old one is given up.
 
 **Partition table first.** A sketch with updates carries an HTTPS client and is about 200 KB larger, which doesn't fit the default app slots (1.25 MB). Use the table with two 1.9 MB slots:
 
@@ -511,27 +511,53 @@ This writes `stable.json` next to the image; put both in the server folder. Use 
   "url": "firmware.bin",
   "size": 1315232,
   "sha256": "4bcaccb89f128135cdceeba7044f00400f1ab2f9c4110d9c4f4a2bbaa0dc4986",
-  "signature": "MEUCIHcTrdEnZPnerZu97Yo4pEPPI4gn2kXbZ1UKsJ7CHmueAiEAm6U2jAjLXkh7…",
-  "notes": "Fixes the display timeout."
+  "notes": "Fixes the display timeout.",
+  "manifestSignature": "MEUCIB0KptrMPxeYvWr6G2zb19Xns7GN9f4JSG0spurim/4nAiEAuZFEAgO/rb2W…",
+  "signature": "MEUCIHcTrdEnZPnerZu97Yo4pEPPI4gn2kXbZ1UKsJ7CHmueAiEAm6U2jAjLXkh7…"
 }
 ```
 
-`url` is absolute or relative to the Manifest. `--minimum-version 1.0.0` adds `minimumVersion`: older devices then report `TooOld` instead of installing, for a release they can't jump to. The Manifest is at most 4 KB and the notes at most 1 KB.
+`url` is absolute or relative to the Manifest, and the only field that isn't signed: `sha256` already pins the image wherever it comes from. `--minimum-version 1.0.0` adds `minimumVersion`: older devices then report `TooOld` instead of installing, for a release they can't jump to. The Manifest is at most 4 KB and the notes at most 1 KB. Edit nothing in a signed Manifest but `url`; anything else breaks its signature, and devices report `SignatureInvalid`.
 
-- **Versions**: [SemVer](https://semver.org/) precedence, so `1.10.0` is newer than `1.9.5` and `1.5.0-beta.1` older than `1.5.0`. Only a newer version is offered, never a downgrade. A version that isn't SemVer, in the sketch or the Manifest, offers nothing and logs an `Error`.
+**Signed for one channel.** `--channel beta` signs the Manifest for the `beta` channel and writes `beta.json`. A device on another channel refuses it (`SignatureInvalid`), so a beta can't be served as stable by renaming the file. To promote a release, sign the same image again with `--channel stable`.
+
+**Devices on EspManager 0.6.0** check only `signature`, over the image, which doesn't cover the version. By default the script writes it too, so one Manifest serves devices on either version; `--no-legacy-signature` leaves it out once none of yours run 0.6.0. Until they update, those devices keep that gap: someone who can change files on your server could serve them an old signed image as a new version. Devices from 0.7.0 on require `manifestSignature` and refuse a Manifest without one (`Unsigned`), so re-sign any Manifest made by an older script.
+
+- **Versions**: [SemVer](https://semver.org/) precedence, so `1.10.0` is newer than `1.9.5` and `1.5.0-beta.1` older than `1.5.0`. Only a newer version is offered, unless it's a [downgrade](#downgrades) both sides agreed to. A version that isn't SemVer, in the sketch or the Manifest, offers nothing and logs an `Error`.
 - **Channels**: `esp.updates().setChannel("beta")` reads `beta.json` instead of `stable.json` (1 to 32 letters, digits, `-` or `_`). For different products, give each its own server folder.
 - **Checking**: with `setAutoCheck(true)` the first check runs about a minute after connecting, then every 24 hours (`setCheckInterval(ms)`, at least 15 minutes), never while the Provisioning Portal is open. `check()` checks now. A check that finds nothing new raises nothing.
 - **Installing**: the default policy, `Notify`, only raises `onUpdateAvailable` and shows the update in the Management Interface; `install()` or the Owner's *Install update* installs it. `setInstallPolicy(espmgr::InstallPolicy::Install)` installs by itself, once `setInstallCondition(fn)`'s function, if you set one, returns true ("not while the pump runs"). Before downloading, the device checks that the image fits the other slot, that 40 KB of heap is free for TLS, and that the partition table has two app slots.
-- **Downloading** happens in the background; `process()` keeps running, and so does Wi-Fi. The image is checked against `size`, `sha256` and `signature` before it becomes the boot image. Then the device restarts after 2 s, unless `setRestartAfterInstall(false)` leaves that to you. A failed or interrupted download leaves the running firmware alone.
+- **Downloading** happens in the background; `process()` keeps running, and so does Wi-Fi. The Manifest's signature is checked before anything is downloaded, and the image against the signed `size` and `sha256` before it becomes the boot image. Then the device restarts after 2 s, unless `setRestartAfterInstall(false)` leaves that to you. A failed or interrupted download leaves the running firmware alone.
 - **Confirming**: new firmware starts as *pending*. It's confirmed once it connects to a Saved Network, or after running for 10 minutes. If it restarts before that, after a crash say, the bootloader goes back to the previous firmware, which reports `RolledBack`. With `confirmManually()` your sketch calls `esp.updates().markValid()` itself, once it knows it works.
 - **Events**: `esp.onUpdateAvailable()`, `onUpdateStarted()`, `onUpdateProgress()` (percent, at most every 250 ms), `onUpdateCompleted()` just before the restart, and `onUpdateFailed()` with an `UpdateError`: `ServerUnreachable`, `HttpStatus` (with the code), `ManifestInvalid`, `VersionInvalid`, `TooOld`, `NoSpace`, `LowMemory`, `NoOtaPartition`, `Unsigned`, `DownloadFailed`, `SizeMismatch`, `HashMismatch`, `SignatureInvalid`, `WriteFailed` or `RolledBack`, named by `espmgr::toString()`.
-- **State**: `state()`, `available()` (version, notes, size), `progress()`, `lastError()`, `pending()`, and `lastResult()`, the last update attempt with its versions and outcome, kept across restarts until a Factory Reset. `esp.status().update` holds them too.
+- **State**: `state()`, `available()` (version, notes, size, `downgrade`), `progress()`, `lastError()`, `pending()`, and `lastResult()`, the last update attempt with its versions and outcome, kept across restarts until a Factory Reset. `esp.status().update` holds them too.
 - **Your own server**: certificates are checked against the public certificate authorities that Arduino-ESP32 ships, or only against `setRootCa(pem)` for a private one (not copied either). `addHeader("Authorization", "Bearer …")` sends a header with every request, up to 4; header values are never logged or shown. Redirects are followed, up to 3, and only to `https://`.
-- **Unsigned images**: without a Public Key every install is refused (`Unsigned`). `allowUnsigned()` installs unsigned images while you develop, still checking the SHA-256, and logs a warning at `begin()`. Don't ship it.
+- **Unsigned images**: without a Public Key every install is refused (`Unsigned`). `allowUnsigned()` installs unsigned images while you develop, still checking the SHA-256, and logs a warning at `begin()`. Don't ship it. With a Public Key set, every Manifest must carry a valid `manifestSignature`.
 
 The Management Interface gets an **Updates** tab once a server is set: the installed and available version with its notes, *Check for updates*, *Install update*, the progress and the last update. `esp.updates().ownerCanEdit()` (before `begin()`, after your own settings, which become the defaults) adds an **Updates** Section to the [Settings](#settings), where the Owner can change automatic checks, the interval in hours, the policy and the channel; `editableInManagement()` shows it in the Management Interface too. It uses the keys `upd-auto`, `upd-hours`, `upd-policy` and `upd-channel`.
 
 A sketch that never calls `esp.updates()` doesn't carry any of this, and confirms new firmware at once, as the platform does by itself.
+
+#### Downgrades
+
+Going back to an older version needs consent on both sides. The sketch opts in, before `begin()`:
+
+```cpp
+esp.updates().allowDowngrade();
+```
+
+and the Manifest names the releases it replaces:
+
+```bash
+scripts/sign-firmware.py sign --key signing-key.pem --version 1.0.3 \
+    --downgrade-from 1.1.0,1.1.1 .pio/build/esp32dev/firmware.bin
+```
+
+Only devices that run exactly 1.1.0 or 1.1.1 and call `allowDowngrade()` are offered 1.0.3; to the others it's no update. Naming the releases keeps a downgrade Manifest harmless when it's left on the server, or copied there again later: by then devices run 1.2.0, which it doesn't name. A device that went back to 1.0.3 isn't offered 1.0.3 again. The list holds at most 8 versions, each newer than `--version`, and `minimumVersion` still applies. A downgrade Manifest carries no legacy `signature`, so devices on 0.6.0 install nothing from it; they report `ManifestInvalid` while it is on their channel.
+
+A downgrade follows the install policy like any update, raises the same events, and confirms or rolls back the same way. `available().downgrade` and `lastResult().downgrade` are true for one, and the Management Interface shows *Downgrade to 1.0.3* with a warning and an *Install downgrade* button.
+
+The older firmware reads what the newer one stored. Your own data is yours to handle. EspManager's Settings and update record fall back to defaults for values the older firmware doesn't understand, but its Saved Networks don't: if the newer firmware stored them in a newer format, the older one can't read them, and the Provisioning Portal opens as on a new device. The [CHANGELOG](CHANGELOG.md) marks every change to EspManager's storage formats; don't downgrade across one.
 
 ### Branding
 
