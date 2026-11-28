@@ -3,6 +3,7 @@
 #include "core/Base64.h"
 #include "core/JsonWriter.h"
 #include "core/SemVer.h"
+#include "core/Sha256.h"
 
 #include <cstdio>
 
@@ -24,19 +25,6 @@ bool printableWithoutSpaces(const std::string& text)
         }
     }
     return true;
-}
-
-std::string toHex(const UpdateDriver::Sha256& hash)
-{
-    static const char digits[] = "0123456789abcdef";
-    std::string text;
-    text.reserve(64);
-    for (const uint8_t byte : hash)
-    {
-        text += digits[byte >> 4];
-        text += digits[byte & 0x0f];
-    }
-    return text;
 }
 
 }  // namespace
@@ -209,6 +197,12 @@ UpdateManager& UpdateManager::allowUnsigned()
     return *this;
 }
 
+UpdateManager& UpdateManager::allowDowngrade()
+{
+    allowDowngrade_ = true;
+    return *this;
+}
+
 UpdateManager& UpdateManager::setRootCa(const char* pem)
 {
     rootCa_ = (pem != nullptr && pem[0] != '\0') ? pem : nullptr;
@@ -371,6 +365,7 @@ void UpdateManager::writeStatus(UpdateStatus& status) const
     status.state = state_;
     status.channel = channel();
     status.available = available_.version;
+    status.downgrade = available_.downgrade;
     status.progress = percent_;
     status.pending = awaitingConfirm_;
     status.last = record_;
@@ -395,6 +390,8 @@ void UpdateManager::writeJson(JsonWriter& json) const
         .string(available_.notes)
         .key("size")
         .number(static_cast<int64_t>(available_.size))
+        .key("downgrade")
+        .boolean(available_.downgrade)
         .endObject()
         .key("autoCheck")
         .boolean(autoCheck())
@@ -570,9 +567,14 @@ void UpdateManager::finishCheck(const UpdateDriver::Status& status)
         return;
     }
     std::optional<Manifest> manifest = Manifest::parse(driver_->body());
-    if (!manifest || (publicKey_ != nullptr && manifest->signature.empty()))
+    if (!manifest)
     {
         fail(UpdateErrorCode::ManifestInvalid, "");
+        return;
+    }
+    // Nothing in the Manifest counts before its signature is checked.
+    if (publicKey_ != nullptr && !signatureValid(*manifest))
+    {
         return;
     }
     const std::string installedText = hooks_.installedVersion ? hooks_.installedVersion() : "";
@@ -592,14 +594,33 @@ void UpdateManager::finishCheck(const UpdateDriver::Status& status)
     {
         minimum = SemVer::parse(manifest->minimumVersion);
     }
-    if (!offered || (!manifest->minimumVersion.empty() && !minimum))
+    const std::optional<std::vector<std::string>> downgradeFrom = manifest->downgradeVersions();
+    if (!offered || (!manifest->minimumVersion.empty() && !minimum) || !downgradeFrom)
     {
-        log_.error(kTag, "the Manifest's version \"%s\" isn't a SemVer version",
+        log_.error(kTag,
+                   "the Manifest's version \"%s\", minimumVersion or downgradeFrom isn't valid",
                    manifest->version.c_str());
         fail(UpdateErrorCode::VersionInvalid, manifest->version);
         return;
     }
-    if (SemVer::compare(*offered, *installed) <= 0 || manifest->version == installedPending_)
+    const int order = SemVer::compare(*offered, *installed);
+    bool downgrade = false;
+    if (order < 0)
+    {
+        // Only a downgrade both sides agreed to, from this very version.
+        bool named = false;
+        for (const std::string& version : *downgradeFrom)
+        {
+            named = named || version == installedText;
+        }
+        if (named && !allowDowngrade_)
+        {
+            log_.info(kTag, "the Manifest offers a downgrade to %s; allowDowngrade() isn't set",
+                      manifest->version.c_str());
+        }
+        downgrade = named && allowDowngrade_;
+    }
+    if ((order <= 0 && !downgrade) || manifest->version == installedPending_)
     {
         log_.info(kTag, "up to date (%s, offered %s)", installedText.c_str(),
                   manifest->version.c_str());
@@ -624,14 +645,38 @@ void UpdateManager::finishCheck(const UpdateDriver::Status& status)
     available_.version = manifest_.version;
     available_.notes = manifest_.notes;
     available_.size = manifest_.size;
+    available_.downgrade = downgrade;
     state_ = UpdateState::Available;
-    log_.info(kTag, "update available: %s -> %s", installedText.c_str(),
-              available_.version.c_str());
+    log_.info(kTag, "%s available: %s -> %s", downgrade ? "downgrade" : "update",
+              installedText.c_str(), available_.version.c_str());
     if (announced_ != available_.version)
     {
         announced_ = available_.version;
         events_.raiseUpdateAvailable(available_);
     }
+}
+
+bool UpdateManager::signatureValid(const Manifest& manifest)
+{
+    if (manifest.manifestSignature.empty())
+    {
+        log_.error(kTag, "refusing the Manifest: it has no manifestSignature (sign it with "
+                         "scripts/sign-firmware.py from EspManager 0.7.0 or later)");
+        fail(UpdateErrorCode::Unsigned, "");
+        return false;
+    }
+    const std::optional<std::vector<uint8_t>> signature = decodeBase64(manifest.manifestSignature);
+    const Sha256Digest digest = sha256(signedStatement(manifest, channel()));
+    if (!signature || !driver_->verifySignature(publicKey_, digest, *signature))
+    {
+        log_.error(kTag,
+                   "refusing the Manifest: its signature doesn't match the Public Key for "
+                   "channel %s",
+                   channel().c_str());
+        fail(UpdateErrorCode::SignatureInvalid, "");
+        return false;
+    }
+    return true;
 }
 
 bool UpdateManager::startInstall(UpdateMethod method)
@@ -734,24 +779,14 @@ void UpdateManager::finishInstall()
         failInstall(UpdateErrorCode::SizeMismatch);
         return;
     }
-    const UpdateDriver::Sha256 hash = driver_->sha256();
-    if (toHex(hash) != manifest_.sha256)
+    // The Manifest's signature, checked before downloading, covers this hash.
+    if (toHex(driver_->sha256()) != manifest_.sha256)
     {
         log_.error(kTag, "the image's SHA-256 doesn't match the Manifest");
         failInstall(UpdateErrorCode::HashMismatch);
         return;
     }
-    if (publicKey_ != nullptr)
-    {
-        const std::optional<std::vector<uint8_t>> signature = decodeBase64(manifest_.signature);
-        if (!signature || !driver_->verifySignature(publicKey_, hash, *signature))
-        {
-            log_.error(kTag, "the image's signature doesn't match the Public Key");
-            failInstall(UpdateErrorCode::SignatureInvalid);
-            return;
-        }
-    }
-    else
+    if (publicKey_ == nullptr)
     {
         log_.warn(kTag, "installing an unsigned image");
     }
@@ -768,6 +803,7 @@ void UpdateManager::finishInstall()
     record_.toVersion = available_.version;
     record_.method = method_;
     record_.epoch = hooks_.epoch ? hooks_.epoch() : 0;
+    record_.downgrade = available_.downgrade;
     saveRecord();
     log_.info(kTag, "installed %s", available_.version.c_str());
     events_.raiseUpdateCompleted(available_);
@@ -809,6 +845,7 @@ void UpdateManager::failInstall(UpdateErrorCode code)
     record_.method = method_;
     record_.error = code;
     record_.epoch = hooks_.epoch ? hooks_.epoch() : 0;
+    record_.downgrade = available_.downgrade;
     saveRecord();
     state_ = UpdateState::Available;
     percent_ = 0;
@@ -847,6 +884,8 @@ void UpdateManager::loadRecord()
                         ? static_cast<UpdateErrorCode>(error)
                         : UpdateErrorCode::None;
     record_.epoch = storage_.getU32(kNamespace, "epoch").value_or(0);
+    // Not stored by 0.6.0.
+    record_.downgrade = storage_.getU32(kNamespace, "downgrade").value_or(0) == 1;
 }
 
 void UpdateManager::saveRecord()
@@ -857,7 +896,8 @@ void UpdateManager::saveRecord()
         storage_.putString(kNamespace, "to", record_.toVersion) &&
         storage_.putU32(kNamespace, "method", static_cast<uint32_t>(record_.method)) &&
         storage_.putU32(kNamespace, "error", static_cast<uint32_t>(record_.error)) &&
-        storage_.putU32(kNamespace, "epoch", static_cast<uint32_t>(record_.epoch));
+        storage_.putU32(kNamespace, "epoch", static_cast<uint32_t>(record_.epoch)) &&
+        storage_.putU32(kNamespace, "downgrade", record_.downgrade ? 1 : 0);
     if (!stored)
     {
         log_.error(kTag, "couldn't store the update record");

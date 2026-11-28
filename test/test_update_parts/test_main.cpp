@@ -1,8 +1,10 @@
-// Firmware updates (EP17): SemVer comparison, the Manifest parser, URLs and base64.
+// Firmware updates (EP17): SemVer comparison, the Manifest parser, the Signed Statement, URLs
+// and base64.
 
 #include <core/Base64.h>
 #include <core/Manifest.h>
 #include <core/SemVer.h>
+#include <core/Sha256.h>
 #include <unity.h>
 
 #include <string>
@@ -11,6 +13,7 @@ using espmgr::decodeBase64;
 using espmgr::Manifest;
 using espmgr::resolveUrl;
 using espmgr::SemVer;
+using espmgr::signedStatement;
 using espmgr::withoutQuery;
 
 namespace
@@ -82,7 +85,8 @@ void test_manifest_reads_every_field()
         R"({ "version": "1.4.2", "url": "fw\/1.4.2.bin", "size": 1048576,
         "sha256": ")" +
         std::string("9F86D081884C7D659A2FEAA0C55AD015A3BF4F1B2B0B822CD15D6C15B0F00A08") +
-        R"(", "signature": "MEUCIQ==", "minimumVersion": "1.2.0",
+        R"(", "signature": "MEUCIQ==", "manifestSignature": "MEYCIQ==",
+        "minimumVersion": "1.2.0", "downgradeFrom": "1.5.0,1.5.1",
         "notes": "Fixed \"portal\" timeout\né", "extra": {"a": [1, 2, {"b": null}]},
         "flag": true, "n": -1.5e3 })";
     const auto m = Manifest::parse(json);
@@ -92,7 +96,9 @@ void test_manifest_reads_every_field()
     TEST_ASSERT_EQUAL(1048576, m->size);
     TEST_ASSERT_EQUAL_STRING(kHash.c_str(), m->sha256.c_str());
     TEST_ASSERT_EQUAL_STRING("MEUCIQ==", m->signature.c_str());
+    TEST_ASSERT_EQUAL_STRING("MEYCIQ==", m->manifestSignature.c_str());
     TEST_ASSERT_EQUAL_STRING("1.2.0", m->minimumVersion.c_str());
+    TEST_ASSERT_EQUAL_STRING("1.5.0,1.5.1", m->downgradeFrom.c_str());
     TEST_ASSERT_EQUAL_STRING("Fixed \"portal\" timeout\n\xc3\xa9", m->notes.c_str());
 }
 
@@ -137,6 +143,67 @@ void test_manifest_has_a_size_limit_and_cuts_long_notes()
     TEST_ASSERT_FALSE(Manifest::parse(big).has_value());
 }
 
+// Written by scripts/sign-firmware.py (sign, then statement): the device must build the same
+// bytes, or no signature it makes would ever match.
+void test_the_signed_statement_matches_the_signing_script()
+{
+    struct Vector
+    {
+        const char* manifest;
+        const char* channel;
+        const char* statement;
+        const char* sha256;
+    };
+    const Vector vectors[] = {
+        {R"json({"version": "1.1.0", "url": "fw.bin", "size": 5000, "sha256": "ecfb179d8fea394c6dfb0dacad1ac4d74625de98c38fa9063f125183810a2145", "minimumVersion": "1.0.0", "notes": "Fixes the display timeout.\nAnd «more».", "manifestSignature": "MEUCIB0KptrMPxeYvWr6G2zb19Xns7GN9f4JSG0spurim/4nAiEAuZFEAgO/rb2WsGLtOQuSaaE8nDy2uOeMwrv+sq4t0jw=", "signature": "MEQCIBMbXHL8ccPf8I9ZZhT67Polnpjro4BXOF8EDBOM0MF1AiAU+Y42w0CT+DHyarlO9I9+9q1YCOraDZ45gnpJmh7Png=="})json",
+         "stable",
+         "espmgr-manifest-v1\nversion:1.1.0\nsize:5000\nsha256:"
+         "ecfb179d8fea394c6dfb0dacad1ac4d74625de98c38fa9063f125183810a2145\nchannel:"
+         "stable\nminimumVersion:1.0.0\ndowngradeFrom:\nnotes:40\nFixes the display timeout.\nAnd "
+         "\xc2"
+         "\xab"
+         "more\xc2"
+         "\xbb"
+         ".\n",
+         "c3c5682d4724e1e79e1ff576bd55df014411bc7276b941c9d386c6117c5143fe"},
+        {R"json({"version": "1.0.3", "url": "fw.bin", "size": 5000, "sha256": "ecfb179d8fea394c6dfb0dacad1ac4d74625de98c38fa9063f125183810a2145", "downgradeFrom": "1.1.0,1.1.1", "manifestSignature": "MEUCIQCwsSqRNH3pQh18qyTAZf7N19Mj7/n6ASo5QC/MF5s/6AIgRz6+WvvURzFfp7jP3dD6SWW2b1uIO9vE8YCIMYoZADA="})json",
+         "beta",
+         "espmgr-manifest-v1\nversion:1.0.3\nsize:5000\nsha256:"
+         "ecfb179d8fea394c6dfb0dacad1ac4d74625de98c38fa9063f125183810a2145\nchannel:"
+         "beta\nminimumVersion:\ndowngradeFrom:1.1.0,1.1.1\nnotes:0\n\n",
+         "193525573a68a46a6a65facd42387afaa5e2ea54de615412d534ccc96d979886"},
+    };
+    for (const Vector& v : vectors)
+    {
+        const auto m = Manifest::parse(v.manifest);
+        TEST_ASSERT_TRUE(m.has_value());
+        const std::string statement = signedStatement(*m, v.channel);
+        TEST_ASSERT_EQUAL_STRING(v.statement, statement.c_str());
+        TEST_ASSERT_EQUAL_STRING(v.sha256, espmgr::toHex(espmgr::sha256(statement)).c_str());
+    }
+}
+
+void test_manifest_reads_the_downgrade_list()
+{
+    const std::string base =
+        R"("version":"1.0.3","url":"a.bin","size":10,"sha256":")" + kHash + R"(")";
+    const auto none = Manifest::parse("{" + base + "}");
+    TEST_ASSERT_TRUE(none->downgradeVersions().has_value());
+    TEST_ASSERT_EQUAL(0, none->downgradeVersions()->size());
+    const auto two = Manifest::parse("{" + base + R"(,"downgradeFrom":"1.1.0,1.1.1-rc.1"})");
+    const auto versions = two->downgradeVersions();
+    TEST_ASSERT_TRUE(versions.has_value());
+    TEST_ASSERT_EQUAL(2, versions->size());
+    TEST_ASSERT_EQUAL_STRING("1.1.1-rc.1", (*versions)[1].c_str());
+    for (const char* bad : {"1.1.0, 1.1.1", "1.1", ",", "1.1.0,,1.1.1",
+                            "1.0.1,1.0.2,1.0.3,1.0.4,1.0.5,1.0.6,1.0.7,1.0.8,1.0.9"})
+    {
+        const auto m = Manifest::parse("{" + base + R"(,"downgradeFrom":")" + bad + R"("})");
+        TEST_ASSERT_TRUE(m.has_value());
+        TEST_ASSERT_FALSE_MESSAGE(m->downgradeVersions().has_value(), bad);
+    }
+}
+
 void test_image_urls_resolve_against_the_manifest()
 {
     const std::string base = "https://updates.example.com/lamp/stable.json";
@@ -179,6 +246,8 @@ int main()
     RUN_TEST(test_manifest_reads_every_field);
     RUN_TEST(test_manifest_needs_the_required_fields);
     RUN_TEST(test_manifest_has_a_size_limit_and_cuts_long_notes);
+    RUN_TEST(test_the_signed_statement_matches_the_signing_script);
+    RUN_TEST(test_manifest_reads_the_downgrade_list);
     RUN_TEST(test_image_urls_resolve_against_the_manifest);
     RUN_TEST(test_base64_decodes);
     return UNITY_END();

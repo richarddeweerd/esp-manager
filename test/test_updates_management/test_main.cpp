@@ -31,10 +31,16 @@ bool has(const std::string& text, const std::string& part)
     return text.find(part) != std::string::npos;
 }
 
+// A Manifest for the stable channel, with the signature the fake driver accepts.
 std::string manifest(const std::string& version)
 {
-    return R"({"version":")" + version + R"(","url":"fw.bin","size":1000,"sha256":")" + kHashHex +
-           R"(","signature":"MEUCIQ==","notes":"Better"})";
+    const std::string json = R"({"version":")" + version +
+                             R"(","url":"fw.bin","size":1000,"sha256":")" + kHashHex +
+                             R"(","notes":"Better"})";
+    const std::optional<espmgr::Manifest> parsed = espmgr::Manifest::parse(json);
+    TEST_ASSERT_TRUE(parsed.has_value());
+    return json.substr(0, json.size() - 1) + R"(,"manifestSignature":")" +
+           espmgr::FakeUpdateDriver::signFor(*parsed, "stable") + "\"}";
 }
 
 // An EspManager on fakes with the Management Interface on, running 1.0.0 with updates set up.
@@ -168,7 +174,8 @@ void test_check_and_install_from_the_page()
     const FakeHttpServer::Response found = d.get("/api/updates");
     TEST_ASSERT_TRUE(has(found.body, R"("state":"available")"));
     TEST_ASSERT_TRUE(
-        has(found.body, R"("available":{"version":"2.0.0","notes":"Better","size":1000})"));
+        has(found.body,
+            R"("available":{"version":"2.0.0","notes":"Better","size":1000,"downgrade":false})"));
     TEST_ASSERT_EQUAL_INT(200, d.post("/api/updates/install").status);
     TEST_ASSERT_EQUAL(UpdateState::Downloading, d.esp.updates().state());
     d.fakes.updates.receive(500);

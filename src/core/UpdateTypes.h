@@ -27,7 +27,8 @@ enum class UpdateErrorCode : uint8_t
     LowMemory,
     // The partition table has no second OTA slot.
     NoOtaPartition,
-    // No Public Key was set and allowUnsigned() wasn't called.
+    // No Public Key was set and allowUnsigned() wasn't called, or the Manifest has no
+    // manifestSignature.
     Unsigned,
     // The download broke off.
     DownloadFailed,
@@ -35,7 +36,8 @@ enum class UpdateErrorCode : uint8_t
     SizeMismatch,
     // The image's SHA-256 differs from the Manifest's.
     HashMismatch,
-    // The image's signature doesn't match the Public Key.
+    // The Manifest's signature doesn't match the Public Key, or was made for another Update
+    // Channel.
     SignatureInvalid,
     // Writing the image or making it the boot image failed.
     WriteFailed,
@@ -51,7 +53,7 @@ enum class UpdateState : uint8_t
 {
     Idle,
     Checking,
-    // A newer version was found and can be installed.
+    // A newer version, or a downgrade the device allows, was found and can be installed.
     Available,
     Downloading,
     Verifying,
@@ -80,6 +82,9 @@ struct UpdateInfo
     std::string notes;
     // Bytes.
     size_t size = 0;
+    // The version is older than the installed one: a downgrade the Manifest and
+    // allowDowngrade() both agreed to.
+    bool downgrade = false;
 };
 
 // Passed to onUpdateProgress listeners.
@@ -131,6 +136,8 @@ struct UpdateRecord
     UpdateErrorCode error = UpdateErrorCode::None;
     // Seconds since 1970-01-01 UTC when Network Time was synchronised, else 0.
     int64_t epoch = 0;
+    // toVersion is older than fromVersion.
+    bool downgrade = false;
 };
 
 }  // namespace espmgr

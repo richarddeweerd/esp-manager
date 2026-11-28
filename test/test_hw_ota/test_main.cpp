@@ -3,7 +3,9 @@
 // boots of the same image; scripts/run-hw-tests.py serves the Manifests and the image (this test's
 // own app image, signed with the test-only key in test/keys/) and tells each boot which version
 // it is:
-//   1. 1.0.0 refuses an image with a bad signature, then installs 2.0.0 and restarts.
+//   1. 1.0.0 refuses a relabelled Manifest and one signed for another channel before downloading,
+//      and an image that doesn't match the signed SHA-256 after, then installs 2.0.0 and
+//      restarts.
 //   2. 2.0.0 starts pending, confirms once connected, then installs 3.0.0 and restarts.
 //   3. 3.0.0 starts pending with confirmManually() and restarts without confirming, as a firmware
 //      that crashes would.
@@ -169,15 +171,33 @@ void test_runs_from_the_first_slot()
     TEST_ASSERT_EQUAL(UpdateOutcome::None, esp.updates().lastResult().outcome);
 }
 
-void test_an_image_with_a_bad_signature_is_refused()
+void test_a_relabelled_manifest_is_refused_before_downloading()
 {
     connect();
+    // Signed for 2.0.0, offered as 9.0.0: the real ECDSA check of the Signed Statement fails.
+    TEST_ASSERT_EQUAL_STRING("", checkChannel("relabelled").c_str());
+    TEST_ASSERT_EQUAL_STRING("signature-invalid", espmgr::toString(failures.back().code));
+    TEST_ASSERT_EQUAL(UpdateState::Idle, esp.updates().state());
+    TEST_ASSERT_FALSE(esp.updates().install());
+    TEST_ASSERT_EQUAL(0, progressEvents);
+}
+
+void test_a_manifest_for_another_channel_is_refused()
+{
+    // A good Manifest signed for "stable", served as "elsewhere".
+    TEST_ASSERT_EQUAL_STRING("", checkChannel("elsewhere").c_str());
+    TEST_ASSERT_EQUAL_STRING("signature-invalid", espmgr::toString(failures.back().code));
+    TEST_ASSERT_EQUAL(0, progressEvents);
+}
+
+void test_an_image_that_doesnt_match_the_signed_hash_is_refused()
+{
     TEST_ASSERT_EQUAL_STRING("9.0.0", checkChannel("tampered").c_str());
     const size_t failed = failures.size();
     TEST_ASSERT_TRUE(esp.updates().install());
     TEST_ASSERT_TRUE_MESSAGE(processUntil([&] { return failures.size() > failed; }, 120000),
                              "the install didn't end within 2 minutes");
-    TEST_ASSERT_EQUAL_STRING("signature-invalid", espmgr::toString(failures.back().code));
+    TEST_ASSERT_EQUAL_STRING("hash-mismatch", espmgr::toString(failures.back().code));
     TEST_ASSERT_GREATER_THAN(0, progressEvents);
     TEST_ASSERT_EQUAL(UpdateOutcome::Failed, esp.updates().lastResult().outcome);
     // Still the same firmware next time.
@@ -204,7 +224,9 @@ void firstBoot()
     esp.networks().save(hostlink::testSsid, hostlink::testPassword);
     esp.begin();
     RUN_TEST(test_runs_from_the_first_slot);
-    RUN_TEST(test_an_image_with_a_bad_signature_is_refused);
+    RUN_TEST(test_a_relabelled_manifest_is_refused_before_downloading);
+    RUN_TEST(test_a_manifest_for_another_channel_is_refused);
+    RUN_TEST(test_an_image_that_doesnt_match_the_signed_hash_is_refused);
     if (Unity.TestFailures == 0)
     {
         RUN_TEST(test_installs_2_0_0);

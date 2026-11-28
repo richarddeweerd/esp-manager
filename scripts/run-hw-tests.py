@@ -86,16 +86,22 @@ class UpdateServer:
         self.server = None
 
     def start(self):
-        shutil.copy(self.image, os.path.join(self.folder, "firmware.bin"))
-        # The tampered Manifest offers the real image with a signature over something else.
+        firmware = os.path.join(self.folder, "firmware.bin")
+        shutil.copy(self.image, firmware)
+        # Signed for 2.0.0 and relabelled as 9.0.0: refused at the check, before downloading.
+        self.sign(firmware, "2.0.0", "relabelled.json", channel="relabelled",
+                  change={"version": "9.0.0"})
+        # A good Manifest for "stable", served as another channel's.
+        self.sign(firmware, "9.0.0", "elsewhere.json", channel="stable")
+        # Signed over an image of the same size with one byte changed, pointing at the real
+        # one: downloaded, then refused for its SHA-256.
         other = os.path.join(self.folder, "other.bin")
+        with open(firmware, "rb") as file:
+            image = bytearray(file.read())
+        image[len(image) // 2] ^= 0xff
         with open(other, "wb") as file:
-            file.write(b"not the image")
-        self.sign(other, "9.0.0", "other.json")
-        with open(os.path.join(self.folder, "other.json"), encoding="utf-8") as file:
-            signature = json.load(file)["signature"]
-        self.sign(os.path.join(self.folder, "firmware.bin"), "9.0.0", "tampered.json",
-                  signature=signature)
+            file.write(image)
+        self.sign(other, "9.0.0", "tampered.json", channel="tampered")
 
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         context.load_cert_chain(os.path.join(KEYS, "test-server-cert.pem"),
@@ -106,16 +112,17 @@ class UpdateServer:
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         print(f"==> Serving updates on port {UPDATE_PORT} from {self.folder}", flush=True)
 
-    def sign(self, image, version, name, signature=None):
+    def sign(self, image, version, name, channel="stable", change=None):
+        """Signs `image` for `channel` as `name`; `change` then edits fields after signing."""
         out = os.path.join(self.folder, name)
         subprocess.run([sys.executable, SIGN, "sign", "--key",
                         os.path.join(KEYS, "test-signing-key.pem"), "--version", version,
-                        "--url", "firmware.bin", "--notes", f"Test release {version}",
-                        "--out", out, image], check=True)
-        if signature is not None:
+                        "--channel", channel, "--url", "firmware.bin",
+                        "--notes", f"Test release {version}", "--out", out, image], check=True)
+        if change:
             with open(out, encoding="utf-8") as file:
                 manifest = json.load(file)
-            manifest["signature"] = signature
+            manifest.update(change)
             with open(out, "w", encoding="utf-8") as file:
                 json.dump(manifest, file)
 

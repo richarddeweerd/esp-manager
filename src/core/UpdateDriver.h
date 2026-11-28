@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/Sha256.h"
 #include "core/UpdateTypes.h"
 
 #include <array>
@@ -28,7 +29,7 @@ struct UpdateRequest
 class UpdateDriver
 {
 public:
-    using Sha256 = std::array<uint8_t, 32>;
+    using Sha256 = Sha256Digest;
 
     enum class JobState : uint8_t
     {

@@ -41,6 +41,8 @@ struct UpdateStatus
     std::string channel;
     // The version the last check found; empty if none.
     std::string available;
+    // That version is older than the installed one.
+    bool downgrade = false;
     // 0 to 100 while downloading.
     uint8_t progress = 0;
     // The running firmware is new and not confirmed yet.
