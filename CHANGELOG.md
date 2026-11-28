@@ -17,6 +17,7 @@ Signed Manifests and downgrades.
 
 - Downgrades (#48): `esp.updates().allowDowngrade()` lets a Manifest offer an older version, when its signed `downgradeFrom` names the installed version exactly (`sign-firmware.py sign --downgrade-from 1.1.0,1.1.1`, at most 8 versions, each newer than `--version`). `UpdateInfo`, `available()`, `lastResult()`, `esp.status().update` and `GET /api/updates` report `downgrade`, and the history record keeps it (a new key, `downgrade`, in `espmgr-ota`).
 - The Management Interface's *Updates* tab shows a downgrade as *Downgrade to x.y.z*, warns that settings saved by the newer firmware may not be understood by the older one, and labels the button *Install downgrade* (#49).
+- `docs/update-server.md` (#49): setting up an Update Server with ordinary web servers, behind a reverse proxy or with your own certificate authority; preparing, publishing and promoting releases; and the contract for writing your own server: the layout, every Manifest field, the Signed Statement byte by byte, and how to check a Manifest with `openssl` or Python. The README links it, and the ready-made server in development, [esp-manager-server](https://github.com/richarddeweerd/esp-manager-server).
 - `test_hw_ota` (#48) refuses a relabelled Manifest and one signed for another channel before downloading, with the real ECDSA check, and an image that doesn't match the signed SHA-256 after downloading.
 
 ## [0.6.0] - 2026-11-28
