@@ -1,5 +1,7 @@
 #include "core/Manifest.h"
 
+#include "core/SemVer.h"
+
 #include <cstdint>
 
 namespace espmgr
@@ -335,9 +337,17 @@ std::optional<Manifest> Manifest::parse(const std::string& json)
             {
                 field = &manifest.signature;
             }
+            else if (*key == "manifestSignature")
+            {
+                field = &manifest.manifestSignature;
+            }
             else if (*key == "minimumVersion")
             {
                 field = &manifest.minimumVersion;
+            }
+            else if (*key == "downgradeFrom")
+            {
+                field = &manifest.downgradeFrom;
             }
             else if (*key == "notes")
             {
@@ -387,6 +397,46 @@ std::optional<Manifest> Manifest::parse(const std::string& json)
     }
     cutUtf8(manifest.notes, kMaxNotes);
     return manifest;
+}
+
+std::optional<std::vector<std::string>> Manifest::downgradeVersions() const
+{
+    std::vector<std::string> versions;
+    if (downgradeFrom.empty())
+    {
+        return versions;
+    }
+    size_t start = 0;
+    for (;;)
+    {
+        const size_t comma = downgradeFrom.find(',', start);
+        const std::string version = downgradeFrom.substr(
+            start, comma == std::string::npos ? std::string::npos : comma - start);
+        if (!SemVer::parse(version) || versions.size() >= kMaxDowngradeFrom)
+        {
+            return std::nullopt;
+        }
+        versions.push_back(version);
+        if (comma == std::string::npos)
+        {
+            return versions;
+        }
+        start = comma + 1;
+    }
+}
+
+std::string signedStatement(const Manifest& manifest, const std::string& channel)
+{
+    std::string text = "espmgr-manifest-v1\n";
+    text += "version:" + manifest.version + "\n";
+    text += "size:" + std::to_string(manifest.size) + "\n";
+    text += "sha256:" + manifest.sha256 + "\n";
+    text += "channel:" + channel + "\n";
+    text += "minimumVersion:" + manifest.minimumVersion + "\n";
+    text += "downgradeFrom:" + manifest.downgradeFrom + "\n";
+    text += "notes:" + std::to_string(manifest.notes.size()) + "\n";
+    text += manifest.notes + "\n";
+    return text;
 }
 
 std::string resolveUrl(const std::string& manifestUrl, const std::string& url)

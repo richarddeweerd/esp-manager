@@ -116,8 +116,8 @@ void test_status_json_has_every_field()
         R"("time":{"enabled":false,"synchronised":false,"epoch":0,"localTime":"","zone":"",)"
         R"("dst":true,"posix":"UTC0","lastSync":0,"server":""},)"
         R"("update":{"configured":false,"state":"idle","channel":"","available":"",)"
-        R"("progress":0,"pending":false,"last":{"outcome":"none","from":"","to":"",)"
-        R"("method":"manual","error":"none","epoch":0}}})";
+        R"("downgrade":false,"progress":0,"pending":false,"last":{"outcome":"none",)"
+        R"("from":"","to":"","method":"manual","error":"none","epoch":0,"downgrade":false}}})";
     TEST_ASSERT_EQUAL_STRING(expected.c_str(), json.str().c_str());
 }
 

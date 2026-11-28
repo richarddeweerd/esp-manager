@@ -22,11 +22,12 @@
 namespace espmgr
 {
 
-// Firmware updates (EP17): checks the Update Server's Manifest for the device's Update Channel,
-// downloads a newer image into the other OTA slot, checks its size, SHA-256 and signature,
-// makes it the boot image and restarts. New firmware is pending until it confirms itself, so a
-// firmware that can't start properly is rolled back by the bootloader. Nothing here blocks
-// process(): the platform's UpdateDriver does the HTTPS work in the background.
+// Firmware updates (EP17): checks the Update Server's Manifest for the device's Update Channel
+// and its signature, downloads a newer image into the other OTA slot, checks its size and
+// SHA-256 against the signed ones, makes it the boot image and restarts. New firmware is pending
+// until it confirms itself, so a firmware that can't start properly is rolled back by the
+// bootloader. Nothing here blocks process(): the platform's UpdateDriver does the HTTPS work in the
+// background.
 //
 // EspManager creates it only when the sketch first calls esp.updates() and reaches it through
 // the virtual functions below, so sketches without updates don't link any of it.
@@ -98,13 +99,17 @@ public:
     // The URL of the Manifest; empty while no server is set.
     std::string manifestUrl() const;
 
-    // The Public Key (PEM) that images must be signed with. Not copied: pass a string that lives
-    // as long as the EspManager, such as a literal. Without one every install is refused, unless
-    // allowUnsigned().
+    // The Public Key (PEM) that Manifests must be signed with (their manifestSignature, which
+    // covers the version, size, SHA-256, Update Channel, minimumVersion, downgradeFrom and
+    // notes). Not copied: pass a string that lives as long as the EspManager, such as a
+    // literal. Without one every install is refused, unless allowUnsigned().
     UpdateManager& setPublicKey(const char* pem);
     // Installs images without a signature check, for development; the SHA-256 is still checked.
     // Logged as a warning at begin().
     UpdateManager& allowUnsigned();
+    // Lets a Manifest offer an older version, when it names the installed version in its signed
+    // downgradeFrom list. Off by default: an older version is never offered.
+    UpdateManager& allowDowngrade();
     // Trusts only this PEM root certificate for the Update Server, instead of the platform's
     // bundle of public ones. Not copied, like setPublicKey().
     UpdateManager& setRootCa(const char* pem);
@@ -212,6 +217,9 @@ private:
     UpdateRequest request(const std::string& url) const;
     void startCheck(UpdateMethod method);
     void finishCheck(const UpdateDriver::Status& status);
+    // Whether the Manifest's manifestSignature signs its statement for the device's channel;
+    // raises Unsigned or SignatureInvalid if not.
+    bool signatureValid(const Manifest& manifest);
     bool startInstall(UpdateMethod method);
     void processDownload(const UpdateDriver::Status& status);
     void finishInstall();
@@ -238,6 +246,7 @@ private:
     std::string channel_ = kDefaultChannel;
     const char* publicKey_ = nullptr;
     bool allowUnsigned_ = false;
+    bool allowDowngrade_ = false;
     const char* rootCa_ = nullptr;
     std::vector<std::pair<std::string, std::string>> headers_;
     bool autoCheck_ = false;

@@ -1,12 +1,16 @@
 #pragma once
 
+#include "core/Manifest.h"
 #include "core/UpdateDriver.h"
+
+#include <string>
 
 namespace espmgr
 {
 
 // An UpdateDriver that records what the core asks for. Jobs stay Running until the test calls
-// finishFetch(), receive(), finishDownload() or fail().
+// finishFetch(), receive(), finishDownload() or fail(). A fake signature is the signed digest
+// itself, so signFor() makes a Manifest's manifestSignature without a real key.
 class FakeUpdateDriver : public UpdateDriver
 {
 public:
@@ -68,7 +72,7 @@ public:
         ++verifications;
         verifiedKey = publicKey;
         verifiedSignature = signature;
-        return signatureValid && digest == hash;
+        return signatureValid && signature == std::vector<uint8_t>(digest.begin(), digest.end());
     }
 
     bool activate() override
@@ -83,6 +87,28 @@ public:
     }
 
     // Test helpers.
+
+    // The base64 manifestSignature this fake accepts for `manifest` on `channel`.
+    static std::string signFor(const Manifest& manifest, const std::string& channel)
+    {
+        static const char alphabet[] =
+            "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        const Sha256 digest = espmgr::sha256(signedStatement(manifest, channel));
+        std::string out;
+        for (size_t i = 0; i < digest.size(); i += 3)
+        {
+            const size_t left = digest.size() - i;
+            const uint32_t chunk = (static_cast<uint32_t>(digest[i]) << 16) |
+                                   (left > 1 ? static_cast<uint32_t>(digest[i + 1]) << 8 : 0) |
+                                   (left > 2 ? static_cast<uint32_t>(digest[i + 2]) : 0);
+            out += alphabet[(chunk >> 18) & 0x3f];
+            out += alphabet[(chunk >> 12) & 0x3f];
+            out += left > 1 ? alphabet[(chunk >> 6) & 0x3f] : '=';
+            out += left > 2 ? alphabet[chunk & 0x3f] : '=';
+        }
+        return out;
+    }
+
     void finishFetch(const std::string& text)
     {
         received = text;

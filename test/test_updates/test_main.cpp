@@ -1,5 +1,5 @@
-// Firmware updates (EP17): checking, installing, policy, failures, events, confirming, rollback
-// and the history record.
+// Firmware updates (EP17): checking, signed Manifests, downgrades, installing, policy, failures,
+// events, confirming, rollback and the history record.
 
 #include <EspManager.h>
 #include <FakePlatform.h>
@@ -10,6 +10,7 @@
 
 using espmgr::ConnectionState;
 using espmgr::FakePlatform;
+using espmgr::FakeUpdateDriver;
 using espmgr::InstallPolicy;
 using espmgr::LogLevel;
 using espmgr::PortalState;
@@ -42,11 +43,33 @@ UpdateDriver::Sha256 imageHash()
 
 const char* kHashHex = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f";
 
-std::string manifest(const std::string& version, const std::string& extra = "")
+// `json` with the manifestSignature the fake driver accepts for `channel`.
+std::string signedFor(const std::string& json, const std::string& channel = "stable")
+{
+    const std::optional<espmgr::Manifest> parsed = espmgr::Manifest::parse(json);
+    TEST_ASSERT_TRUE(parsed.has_value());
+    return json.substr(0, json.size() - 1) + R"(,"manifestSignature":")" +
+           FakeUpdateDriver::signFor(*parsed, channel) + "\"}";
+}
+
+std::string unsignedManifest(const std::string& version, const std::string& extra = "")
 {
     return R"({"version":")" + version + R"(","url":"fw.bin","size":)" + std::to_string(kSize) +
            R"(,"sha256":")" + kHashHex + R"(","signature":"MEUCIQ==","notes":"Better")" + extra +
            "}";
+}
+
+std::string manifest(const std::string& version, const std::string& extra = "")
+{
+    return signedFor(unsignedManifest(version, extra));
+}
+
+// Replaces the first `from` in `text` with `to`.
+std::string replaced(std::string text, const std::string& from, const std::string& to)
+{
+    const size_t at = text.find(from);
+    TEST_ASSERT_TRUE(at != std::string::npos);
+    return text.replace(at, from.size(), to);
 }
 
 // An EspManager on fakes with a Saved Network, running firmware 1.0.0 with updates set up.
@@ -266,17 +289,13 @@ void test_invalid_manifests_and_versions_are_errors()
     d.connect();
     d.checkWith("{not json");
     TEST_ASSERT_EQUAL(UpdateErrorCode::ManifestInvalid, d.failures.back().code);
-    // With a Public Key, the signature is required.
-    d.checkWith(R"({"version":"2.0.0","url":"fw.bin","size":10,"sha256":")" +
-                std::string(kHashHex) + R"("})");
-    TEST_ASSERT_EQUAL(UpdateErrorCode::ManifestInvalid, d.failures.back().code);
     d.checkWith(manifest("2.0"));
     TEST_ASSERT_EQUAL(UpdateErrorCode::VersionInvalid, d.failures.back().code);
     d.checkWith(manifest("2.0.0", R"(,"minimumVersion":"one")"));
     TEST_ASSERT_EQUAL(UpdateErrorCode::VersionInvalid, d.failures.back().code);
     // An image anywhere but https:// is refused.
-    d.checkWith(R"({"version":"2.0.0","url":"http://evil/fw.bin","size":10,"sha256":")" +
-                std::string(kHashHex) + R"(","signature":"MA=="})");
+    d.checkWith(signedFor(R"({"version":"2.0.0","url":"http://evil/fw.bin","size":10,"sha256":")" +
+                          std::string(kHashHex) + R"("})"));
     TEST_ASSERT_EQUAL(UpdateErrorCode::ManifestInvalid, d.failures.back().code);
     TEST_ASSERT_EQUAL(UpdateState::Idle, d.updates().state());
 
@@ -296,6 +315,193 @@ void test_a_device_below_the_minimum_version_is_too_old()
     TEST_ASSERT_EQUAL(UpdateState::Idle, d.updates().state());
     d.checkWith(manifest("3.0.0", R"(,"minimumVersion":"1.0.0")"));
     TEST_ASSERT_EQUAL(UpdateState::Available, d.updates().state());
+}
+
+void test_the_manifest_signature_is_checked_before_downloading()
+{
+    Device d;
+    d.connect();
+    d.fakes.updates.signatureValid = false;
+    d.checkWith(manifest("2.0.0"));
+    TEST_ASSERT_EQUAL(UpdateErrorCode::SignatureInvalid, d.failures.back().code);
+    TEST_ASSERT_EQUAL_STRING("", d.failures.back().version.c_str());
+    TEST_ASSERT_EQUAL(UpdateState::Idle, d.updates().state());
+    TEST_ASSERT_EQUAL_STRING("", d.updates().available().version.c_str());
+    TEST_ASSERT_FALSE(d.updates().install());
+    TEST_ASSERT_EQUAL(0, d.fakes.updates.downloads);
+    TEST_ASSERT_EQUAL(1, d.events.size());  // only the failure
+    TEST_ASSERT_TRUE(d.fakes.log.contains("doesn't match the Public Key for channel stable"));
+}
+
+void test_a_manifest_without_a_manifest_signature_is_unsigned()
+{
+    Device d;
+    d.connect();
+    // Signed the 0.6.0 way only: the image signature doesn't cover the version.
+    d.checkWith(unsignedManifest("2.0.0"));
+    TEST_ASSERT_EQUAL(UpdateErrorCode::Unsigned, d.failures.back().code);
+    TEST_ASSERT_EQUAL(UpdateState::Idle, d.updates().state());
+    TEST_ASSERT_EQUAL(0, d.fakes.updates.verifications);
+    TEST_ASSERT_TRUE(d.fakes.log.contains("no manifestSignature"));
+}
+
+void test_changing_a_signed_field_breaks_the_signature()
+{
+    const std::string good = manifest("2.0.0", R"(,"minimumVersion":"1.0.0")");
+    const std::string hash2 = "f" + std::string(kHashHex).substr(1);
+    const std::string relabelled[] = {
+        replaced(good, R"("version":"2.0.0")", R"("version":"3.0.0")"),
+        replaced(good, R"("size":1000)", R"("size":1001)"),
+        replaced(good, kHashHex, hash2),
+        replaced(good, R"("notes":"Better")", R"("notes":"Better!")"),
+        replaced(good, R"("minimumVersion":"1.0.0")", R"("minimumVersion":"0.1.0")"),
+        replaced(good, R"("minimumVersion":"1.0.0")",
+                 R"("minimumVersion":"1.0.0","downgradeFrom":"1.0.0")"),
+    };
+    for (const std::string& json : relabelled)
+    {
+        Device d;
+        d.connect();
+        d.checkWith(json);
+        TEST_ASSERT_EQUAL(UpdateErrorCode::SignatureInvalid, d.failures.back().code);
+        TEST_ASSERT_EQUAL(UpdateState::Idle, d.updates().state());
+    }
+    // The url isn't signed: the signed sha256 pins the image wherever it comes from.
+    Device d;
+    d.connect();
+    d.checkWith(
+        replaced(good, R"("url":"fw.bin")", R"("url":"https://mirror.example.com/fw.bin")"));
+    TEST_ASSERT_EQUAL(UpdateState::Available, d.updates().state());
+    TEST_ASSERT_TRUE(d.updates().install());
+    TEST_ASSERT_EQUAL_STRING("https://mirror.example.com/fw.bin",
+                             d.fakes.updates.requests.back().url.c_str());
+}
+
+void test_a_manifest_is_signed_for_one_channel()
+{
+    const std::string beta = signedFor(unsignedManifest("2.0.0-beta.1"), "beta");
+    Device d;
+    d.connect();
+    d.checkWith(beta);
+    TEST_ASSERT_EQUAL(UpdateErrorCode::SignatureInvalid, d.failures.back().code);
+
+    Device e;
+    TEST_ASSERT_TRUE(e.updates().setChannel("beta"));
+    e.connect();
+    e.checkWith(beta);
+    TEST_ASSERT_EQUAL(UpdateState::Available, e.updates().state());
+    TEST_ASSERT_TRUE(e.failures.empty());
+}
+
+// Devices on 1.1.0, offered 1.0.3 by a Manifest that replaces 1.1.0 and 1.1.1.
+std::string downgradeManifest(const std::string& from = "1.1.0,1.1.1",
+                              const std::string& version = "1.0.3", const std::string& extra = "")
+{
+    return manifest(version, R"(,"downgradeFrom":")" + from + "\"" + extra);
+}
+
+void test_a_downgrade_needs_allow_downgrade()
+{
+    Device d;
+    d.esp.setFirmwareVersion("1.1.0");
+    d.connect();
+    d.checkWith(downgradeManifest());
+    TEST_ASSERT_EQUAL(UpdateState::Idle, d.updates().state());
+    TEST_ASSERT_TRUE(d.events.empty());
+    TEST_ASSERT_TRUE(d.fakes.log.contains("allowDowngrade() isn't set"));
+
+    d.updates().allowDowngrade();
+    d.checkWith(downgradeManifest());
+    TEST_ASSERT_EQUAL(UpdateState::Available, d.updates().state());
+    TEST_ASSERT_EQUAL_STRING("1.0.3", d.updates().available().version.c_str());
+    TEST_ASSERT_TRUE(d.updates().available().downgrade);
+    TEST_ASSERT_EQUAL_STRING("available 1.0.3", d.events.back().c_str());
+    TEST_ASSERT_TRUE(d.fakes.log.contains("downgrade available: 1.1.0 -> 1.0.3"));
+    TEST_ASSERT_TRUE(d.esp.status().update.downgrade);
+}
+
+void test_a_downgrade_is_offered_only_from_the_versions_it_names()
+{
+    Device d;
+    d.updates().allowDowngrade();
+    d.esp.setFirmwareVersion("1.2.0");
+    d.connect();
+    // Replayed later: devices have moved on to 1.2.0, which the list doesn't name.
+    d.checkWith(downgradeManifest());
+    TEST_ASSERT_EQUAL(UpdateState::Idle, d.updates().state());
+    // An older version without a list is never offered.
+    d.checkWith(manifest("1.0.3"));
+    TEST_ASSERT_EQUAL(UpdateState::Idle, d.updates().state());
+    // Exact versions: 1.2.0+build.7 isn't 1.2.0.
+    d.checkWith(downgradeManifest("1.2.0+build.7"));
+    TEST_ASSERT_EQUAL(UpdateState::Idle, d.updates().state());
+    // The same version is never offered, so a device that went back stays there.
+    d.esp.setFirmwareVersion("1.0.3");
+    d.checkWith(downgradeManifest("1.0.3"));
+    TEST_ASSERT_EQUAL(UpdateState::Idle, d.updates().state());
+    TEST_ASSERT_TRUE(d.events.empty());
+}
+
+void test_a_downgrade_still_respects_the_minimum_version()
+{
+    Device d;
+    d.updates().allowDowngrade();
+    d.esp.setFirmwareVersion("1.1.0");
+    d.connect();
+    d.checkWith(downgradeManifest("1.1.0", "1.0.3", R"(,"minimumVersion":"1.1.1")"));
+    TEST_ASSERT_EQUAL(UpdateErrorCode::TooOld, d.failures.back().code);
+    TEST_ASSERT_EQUAL(UpdateState::Idle, d.updates().state());
+}
+
+void test_a_newer_version_with_a_downgrade_list_is_an_ordinary_update()
+{
+    Device d;
+    d.connect();
+    d.checkWith(downgradeManifest("3.0.0", "2.0.0"));
+    TEST_ASSERT_EQUAL(UpdateState::Available, d.updates().state());
+    TEST_ASSERT_FALSE(d.updates().available().downgrade);
+}
+
+void test_an_invalid_downgrade_list_is_a_version_error()
+{
+    const std::string nine = "2.0.1,2.0.2,2.0.3,2.0.4,2.0.5,2.0.6,2.0.7,2.0.8,2.0.9";
+    const std::string lists[] = {"1.1.0, 1.1.1", "v1.1.0", "1.1.0,", ",1.1.0", nine};
+    for (const std::string& list : lists)
+    {
+        Device d;
+        d.updates().allowDowngrade();
+        d.esp.setFirmwareVersion("1.1.0");
+        d.connect();
+        d.checkWith(downgradeManifest(list));
+        TEST_ASSERT_EQUAL(UpdateErrorCode::VersionInvalid, d.failures.back().code);
+    }
+    Device d;
+    d.updates().allowDowngrade();
+    d.esp.setFirmwareVersion("2.0.8");
+    d.connect();
+    d.checkWith(downgradeManifest(nine.substr(0, nine.rfind(','))));
+    TEST_ASSERT_EQUAL(UpdateState::Available, d.updates().state());
+}
+
+void test_an_installed_downgrade_is_recorded()
+{
+    Device d;
+    d.updates().allowDowngrade();
+    d.esp.setFirmwareVersion("1.1.0");
+    d.connect();
+    d.checkWith(downgradeManifest());
+    TEST_ASSERT_TRUE(d.updates().install());
+    d.esp.process();
+    d.fakes.updates.finishDownload(kSize, imageHash());
+    d.esp.process();
+    d.esp.process();
+    TEST_ASSERT_EQUAL(UpdateState::Restarting, d.updates().state());
+    TEST_ASSERT_EQUAL_STRING("completed 1.0.3", d.events.back().c_str());
+    TEST_ASSERT_TRUE(d.updates().lastResult().downgrade);
+    TEST_ASSERT_EQUAL_STRING("1.1.0", d.updates().lastResult().fromVersion.c_str());
+    TEST_ASSERT_EQUAL_STRING("1.0.3", d.updates().lastResult().toVersion.c_str());
+    TEST_ASSERT_EQUAL(1,
+                      d.fakes.storage.getU32(UpdateManager::kNamespace, "downgrade").value_or(0));
 }
 
 void test_an_install_downloads_verifies_activates_and_restarts()
@@ -329,10 +535,10 @@ void test_an_install_downloads_verifies_activates_and_restarts()
     TEST_ASSERT_EQUAL_UINT8(30, d.percents[1]);
     TEST_ASSERT_EQUAL_UINT8(100, d.percents[2]);
 
+    // Only the Manifest's signature, at the check; the image's hash is checked against it.
     TEST_ASSERT_EQUAL(1, d.fakes.updates.verifications);
     TEST_ASSERT_EQUAL_STRING(kKey, d.fakes.updates.verifiedKey.c_str());
-    // "MEUCIQ==" decoded.
-    TEST_ASSERT_EQUAL(4, d.fakes.updates.verifiedSignature.size());
+    TEST_ASSERT_EQUAL(32, d.fakes.updates.verifiedSignature.size());
     TEST_ASSERT_EQUAL(1, d.fakes.updates.activations);
     TEST_ASSERT_EQUAL(UpdateState::Restarting, d.updates().state());
     const std::vector<std::string> expected = {"available 2.0.0", "started 2.0.0",
@@ -404,23 +610,20 @@ void test_install_checks_space_memory_and_partitions_first()
     TEST_ASSERT_TRUE(d.updates().install());
 }
 
-void test_a_wrong_size_hash_or_signature_is_rejected()
+void test_a_wrong_size_or_hash_is_rejected()
 {
     struct Case
     {
         size_t bytes;
         bool hashMatches;
-        bool signatureValid;
         UpdateErrorCode code;
     };
-    const Case cases[] = {{kSize - 1, true, true, UpdateErrorCode::SizeMismatch},
-                          {kSize, false, true, UpdateErrorCode::HashMismatch},
-                          {kSize, true, false, UpdateErrorCode::SignatureInvalid}};
+    const Case cases[] = {{kSize - 1, true, UpdateErrorCode::SizeMismatch},
+                          {kSize, false, UpdateErrorCode::HashMismatch}};
     for (const Case& c : cases)
     {
         Device d;
         d.connect();
-        d.fakes.updates.signatureValid = c.signatureValid;
         d.checkWith(manifest("2.0.0"));
         TEST_ASSERT_TRUE(d.updates().install());
         d.esp.process();
@@ -444,14 +647,9 @@ void test_a_bad_signature_encoding_or_activation_failure_is_an_error()
 {
     Device d;
     d.connect();
-    d.checkWith(R"({"version":"2.0.0","url":"fw.bin","size":1000,"sha256":")" +
-                std::string(kHashHex) + R"(","signature":"not*base64"})");
-    TEST_ASSERT_TRUE(d.updates().install());
-    d.esp.process();
-    d.fakes.updates.finishDownload(kSize, imageHash());
-    d.esp.process();
-    d.esp.process();
+    d.checkWith(unsignedManifest("2.0.0", R"(,"manifestSignature":"not*base64")"));
     TEST_ASSERT_EQUAL(UpdateErrorCode::SignatureInvalid, d.failures.back().code);
+    TEST_ASSERT_EQUAL(UpdateState::Idle, d.updates().state());
 
     Device e;
     e.connect();
@@ -696,10 +894,20 @@ int main()
     RUN_TEST(test_a_failed_check_raises_the_error_and_keeps_what_was_available);
     RUN_TEST(test_invalid_manifests_and_versions_are_errors);
     RUN_TEST(test_a_device_below_the_minimum_version_is_too_old);
+    RUN_TEST(test_the_manifest_signature_is_checked_before_downloading);
+    RUN_TEST(test_a_manifest_without_a_manifest_signature_is_unsigned);
+    RUN_TEST(test_changing_a_signed_field_breaks_the_signature);
+    RUN_TEST(test_a_manifest_is_signed_for_one_channel);
+    RUN_TEST(test_a_downgrade_needs_allow_downgrade);
+    RUN_TEST(test_a_downgrade_is_offered_only_from_the_versions_it_names);
+    RUN_TEST(test_a_downgrade_still_respects_the_minimum_version);
+    RUN_TEST(test_a_newer_version_with_a_downgrade_list_is_an_ordinary_update);
+    RUN_TEST(test_an_invalid_downgrade_list_is_a_version_error);
+    RUN_TEST(test_an_installed_downgrade_is_recorded);
     RUN_TEST(test_an_install_downloads_verifies_activates_and_restarts);
     RUN_TEST(test_install_without_a_public_key_is_refused_unless_allowed);
     RUN_TEST(test_install_checks_space_memory_and_partitions_first);
-    RUN_TEST(test_a_wrong_size_hash_or_signature_is_rejected);
+    RUN_TEST(test_a_wrong_size_or_hash_is_rejected);
     RUN_TEST(test_a_bad_signature_encoding_or_activation_failure_is_an_error);
     RUN_TEST(test_a_failed_or_interrupted_download_keeps_the_firmware);
     RUN_TEST(test_automatic_checks_follow_the_connection_and_interval);

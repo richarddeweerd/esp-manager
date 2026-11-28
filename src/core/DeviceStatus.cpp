@@ -39,6 +39,8 @@ void writeJson(JsonWriter& json, const UpdateRecord& record)
         .string(toString(record.error))
         .key("epoch")
         .number(record.epoch)
+        .key("downgrade")
+        .boolean(record.downgrade)
         .endObject();
 }
 
@@ -109,6 +111,8 @@ void writeJson(JsonWriter& json, const DeviceStatus& status)
         .string(status.update.channel)
         .key("available")
         .string(status.update.available)
+        .key("downgrade")
+        .boolean(status.update.downgrade)
         .key("progress")
         .number(status.update.progress)
         .key("pending")
