@@ -19,6 +19,13 @@ app/<test>.bin next to the flash image. The script then serves signed Manifests 
 over HTTPS on port 8443, with the test-only keys in test/keys/, and tells each boot which version
 it is. The board must reach this host as 10.42.0.1, the address in the test certificate.
 
+With ESPMGR_UPDATE_SERVER set to an esp-manager-server binary (or a folder holding
+esp-manager-server-linux-<arch>), the releases go through a real Update Server instead: the script
+runs it in proxy mode behind that HTTPS port, adds a product per boot, uploads each signed
+release with an API key, and the board fetches them from https://10.42.0.1:8443/boot<n>/. The
+deliberately broken Manifests of the first boot are still served from files, since the server
+refuses them; the script checks that it does.
+
 Needs esptool (5.x) and pyserial. Exits non-zero when a test fails or the run does not finish.
 """
 
@@ -37,6 +44,9 @@ import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ET
 
+import http.client
+import platform
+import secrets
 import shlex
 import shutil
 import ssl
@@ -65,8 +75,156 @@ UPDATE_TIMEOUT = 900
 
 
 class QuietHandler(SimpleHTTPRequestHandler):
+    # Set on a subclass when esp-manager-server answers what isn't served from files.
+    backend_port = None
+    # Served from files under /boot<n>/ even with esp-manager-server, which refuses them.
+    FILES = {"relabelled.json", "elsewhere.json", "tampered.json", "firmware.bin"}
+
     def log_message(self, format, *args):
         print(f"==> Update server: {format % args}", flush=True)
+
+    def do_GET(self):
+        self.route()
+
+    def do_HEAD(self):
+        self.route()
+
+    def route(self):
+        if self.backend_port is None:
+            return SimpleHTTPRequestHandler.do_GET(self) if self.command == "GET" else \
+                SimpleHTTPRequestHandler.do_HEAD(self)
+        parts = self.path.split("?")[0].split("/")
+        if len(parts) == 3 and parts[2] in self.FILES:
+            self.path = "/" + parts[2]
+            return SimpleHTTPRequestHandler.do_GET(self) if self.command == "GET" else \
+                SimpleHTTPRequestHandler.do_HEAD(self)
+        self.proxy()
+
+    def proxy(self):
+        """Passes the request to esp-manager-server, as a TLS reverse proxy would."""
+        headers = {name: value for name, value in self.headers.items()
+                   if name.lower() in ("authorization", "range", "if-none-match", "user-agent")}
+        headers["X-Forwarded-For"] = self.client_address[0]
+        conn = http.client.HTTPConnection("127.0.0.1", self.backend_port, timeout=30)
+        try:
+            conn.request(self.command, self.path, headers=headers)
+            response = conn.getresponse()
+            self.send_response(response.status)
+            for name, value in response.getheaders():
+                if name.lower() not in ("connection", "transfer-encoding", "date", "server"):
+                    self.send_header(name, value)
+            self.end_headers()
+            if self.command == "GET":
+                shutil.copyfileobj(response, self.wfile)
+        finally:
+            conn.close()
+
+
+class EspManagerServer:
+    """esp-manager-server on this host, in proxy mode behind UpdateServer's HTTPS."""
+
+    def __init__(self, binary, folder):
+        self.binary = self.find(binary)
+        self.data = os.path.join(folder, "server-data")
+        self.process = None
+        self.port = None
+        self.public_key = os.path.join(folder, "public.pem")
+
+    @staticmethod
+    def find(path):
+        if os.path.isdir(path):
+            arch = {"aarch64": "arm64", "arm64": "arm64", "x86_64": "amd64", "amd64": "amd64",
+                    "armv7l": "arm"}.get(platform.machine().lower(), platform.machine())
+            path = os.path.join(path, f"esp-manager-server-linux-{arch}")
+        if not os.access(path, os.X_OK):
+            raise RuntimeError(f"ESPMGR_UPDATE_SERVER: {path} isn't an executable")
+        return path
+
+    def env(self, **extra):
+        env = {"PATH": os.environ.get("PATH", ""), "DATA_DIR": self.data}
+        env.update(extra)
+        return env
+
+    def start(self):
+        os.makedirs(self.data, mode=0o700)
+        subprocess.run(["openssl", "ec", "-in", os.path.join(KEYS, "test-signing-key.pem"),
+                        "-pubout", "-out", self.public_key], check=True,
+                       stderr=subprocess.DEVNULL)
+        password = os.path.join(self.data, "admin-password")
+        with open(password, "w", encoding="utf-8") as file:
+            file.write(secrets.token_hex(16))
+        with socket.socket() as probe:
+            probe.bind(("127.0.0.1", 0))
+            self.port = probe.getsockname()[1]
+        log = open(os.path.join(self.data, "server.log"), "w", encoding="utf-8")
+        self.process = subprocess.Popen(
+            [self.binary, "serve"], stdout=log, stderr=subprocess.STDOUT,
+            env=self.env(PUBLIC_URL=f"https://{UPDATE_ADDRESS}:{UPDATE_PORT}", TLS_MODE="proxy",
+                         HTTP_ADDR=f"127.0.0.1:{self.port}", TRUSTED_PROXIES="127.0.0.1",
+                         ADMIN_USER="rig",
+                         ADMIN_PASSWORD_FILE=password))
+        deadline = time.monotonic() + 15
+        while True:
+            try:
+                with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/healthz", timeout=2):
+                    break
+            except OSError:
+                if self.process.poll() is not None or time.monotonic() > deadline:
+                    raise RuntimeError("esp-manager-server didn't start:\n" + self.log())
+                time.sleep(0.2)
+        version = subprocess.run([self.binary, "version"], capture_output=True, text=True).stdout
+        print(f"==> {version.strip()} runs on 127.0.0.1:{self.port}", flush=True)
+        return self.port
+
+    def log(self):
+        try:
+            with open(os.path.join(self.data, "server.log"), encoding="utf-8") as file:
+                return file.read()
+        except OSError:
+            return ""
+
+    def manage(self, *args):
+        result = subprocess.run([self.binary, *args], capture_output=True, text=True, env=self.env())
+        if result.returncode != 0:
+            raise RuntimeError(f"esp-manager-server {args[0]}: {result.stderr.strip()}")
+        return result.stdout.strip()
+
+    def add_product(self, name):
+        """Adds a product with the test signing key's Public Key; returns an upload key."""
+        self.manage("add-product", name, self.public_key)
+        return self.manage("add-key", name, "rig")
+
+    def upload(self, product, key, channel, manifest, image=None):
+        """Uploads a release as CI would; returns the HTTP status and the JSON answer."""
+        boundary = secrets.token_hex(16)
+        body = b""
+        fields = [("channel", None, channel.encode())]
+        with open(manifest, "rb") as file:
+            fields.append(("manifest", "manifest.json", file.read()))
+        if image:
+            with open(image, "rb") as file:
+                fields.append(("image", "firmware.bin", file.read()))
+        for name, filename, data in fields:
+            disposition = f'form-data; name="{name}"' + (f'; filename="{filename}"' if filename else "")
+            body += (f"--{boundary}\r\nContent-Disposition: {disposition}\r\n\r\n").encode() + data + b"\r\n"
+        body += f"--{boundary}--\r\n".encode()
+        request = urllib.request.Request(
+            f"http://127.0.0.1:{self.port}/api/v1/products/{product}/releases", data=body,
+            headers={"Content-Type": f"multipart/form-data; boundary={boundary}",
+                     "Authorization": f"Bearer {key}"})
+        try:
+            with urllib.request.urlopen(request, timeout=30) as response:
+                return response.status, json.load(response)
+        except urllib.error.HTTPError as error:
+            return error.code, json.load(error)
+
+    def stop(self):
+        if self.process is not None and self.process.poll() is None:
+            self.process.terminate()
+            try:
+                self.process.wait(timeout=15)
+            except subprocess.TimeoutExpired:
+                self.process.kill()
 
 
 class UpdateServer:
@@ -78,12 +236,13 @@ class UpdateServer:
              4: ("2.0.0", "2.0.0")}
     OTHER = {"app0": "app1", "app1": "app0"}
 
-    def __init__(self, image):
+    def __init__(self, image, server_binary=None):
         self.image = image
         self.folder = tempfile.mkdtemp(prefix="espmgr-ota-")
         self.boot = 0
         self.first_slot = None
         self.server = None
+        self.backend = EspManagerServer(server_binary, self.folder) if server_binary else None
 
     def start(self):
         firmware = os.path.join(self.folder, "firmware.bin")
@@ -103,14 +262,32 @@ class UpdateServer:
             file.write(image)
         self.sign(other, "9.0.0", "tampered.json", channel="tampered")
 
+        handler_class = QuietHandler
+        if self.backend is not None:
+            handler_class = type("ProxyingHandler", (QuietHandler,), {"backend_port": self.backend.start()})
+            self.check_refusals(firmware, other)
+
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         context.load_cert_chain(os.path.join(KEYS, "test-server-cert.pem"),
                                 os.path.join(KEYS, "test-server-key.pem"))
-        handler = lambda *args, **kwargs: QuietHandler(*args, directory=self.folder, **kwargs)
+        handler = lambda *args, **kwargs: handler_class(*args, directory=self.folder, **kwargs)
         self.server = ThreadingHTTPServer(("0.0.0.0", UPDATE_PORT), handler)
         self.server.socket = context.wrap_socket(self.server.socket, server_side=True)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         print(f"==> Serving updates on port {UPDATE_PORT} from {self.folder}", flush=True)
+
+    def check_refusals(self, firmware, other):
+        """The Manifests the first boot refuses never get onto a real Update Server either."""
+        key = self.backend.add_product("refusals")
+        for name, channel, image, code in [
+                ("relabelled.json", "relabelled", firmware, "signature-invalid"),
+                ("elsewhere.json", "elsewhere", firmware, "signature-invalid")]:
+            status, answer = self.backend.upload("refusals", key, channel,
+                                                 os.path.join(self.folder, name), image)
+            if answer.get("error") != code:
+                raise RuntimeError(f"esp-manager-server answered {status} {answer} to {name}, "
+                                   f"not {code}")
+            print(f"==> esp-manager-server refuses {name}: {code}", flush=True)
 
     def sign(self, image, version, name, channel="stable", change=None):
         """Signs `image` for `channel` as `name`; `change` then edits fields after signing."""
@@ -139,13 +316,30 @@ class UpdateServer:
         else:
             expected = self.OTHER.get(self.first_slot, "?")
         running, offered = self.BOOTS.get(self.boot, self.BOOTS[4])
-        self.sign(os.path.join(self.folder, "firmware.bin"), offered, "stable.json")
-        return f"{self.boot} {running} https://{UPDATE_ADDRESS}:{UPDATE_PORT}/ {expected}"
+        firmware = os.path.join(self.folder, "firmware.bin")
+        self.sign(firmware, offered, "stable.json")
+        if self.backend is None:
+            return f"{self.boot} {running} https://{UPDATE_ADDRESS}:{UPDATE_PORT}/ {expected}"
+        # A product per boot: each offers one version, and the fourth an older one than the
+        # second, which the server rightly refuses on the same channel.
+        product = f"boot{self.boot}"
+        key = self.backend.add_product(product)
+        status, answer = self.backend.upload(product, key, "stable",
+                                             os.path.join(self.folder, "stable.json"), firmware)
+        if status != 201:
+            raise RuntimeError(f"esp-manager-server refused {offered} for {product}: {answer}")
+        print(f"==> Uploaded {offered} to esp-manager-server as {product}/stable", flush=True)
+        return f"{self.boot} {running} https://{UPDATE_ADDRESS}:{UPDATE_PORT}/{product}/ {expected}"
 
     def stop(self):
         if self.server is not None:
             self.server.shutdown()
             self.server.server_close()
+        if self.backend is not None:
+            self.backend.stop()
+            log = self.backend.log()
+            if log:
+                print("==> esp-manager-server's log:\n" + log, flush=True)
         shutil.rmtree(self.folder, ignore_errors=True)
 
 
@@ -496,7 +690,7 @@ def main():
     if args.firmware:
         app = os.path.join(os.path.dirname(args.firmware), "app", os.path.basename(args.firmware))
         if os.path.exists(app):
-            updates = UpdateServer(app)
+            updates = UpdateServer(app, os.environ.get("ESPMGR_UPDATE_SERVER", ""))
             timeout = max(timeout, UPDATE_TIMEOUT)
 
     start = time.monotonic()
