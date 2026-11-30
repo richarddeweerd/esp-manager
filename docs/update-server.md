@@ -279,6 +279,18 @@ On the device, `esp.setLogLevel(espmgr::LogLevel::Info)` logs each check and its
 
    A versioned name means a cached or half-copied image can never be mixed up with another version, and old Manifests keep pointing at the right file.
 
+   **Check the certificate roots.** Each image carries the root certificates of the Arduino-ESP32 it was built with, and devices running it only reach servers whose chain ends at one of them. Signing writes a note on them next to the Manifest, `stable.roots.txt`: every root with its expiry and the date root programs stop trusting it for HTTPS, and a summary of the ones that end soon. With `--server`, it also fetches your Update Server's real certificate chain and stops if devices running the image couldn't reach it:
+
+   ```bash
+   scripts/sign-firmware.py sign --key signing-key.pem --version 1.1.0 \
+       --server https://updates.example.com/thermostat/ release/firmware-1.1.0.bin
+   # Update Server https://updates.example.com/thermostat/: its chain ends at ISRG Root X1,
+   # which is in this firmware. The root expires 2035-06-04; root programs trust it for HTTPS
+   # until 2030-06-04 (...).
+   ```
+
+   If the sketch uses `setRootCa()`, add `--root-ca` with the same PEM file: the device then trusts only those. `scripts/sign-firmware.py roots [--server URL] firmware.bin` prints the note without signing. The dates come from `scripts/root-cas.json`; copy it along when you copy the script.
+
 4. **Publish the image first, then the Manifest.** A device that reads the new Manifest must find its image already there. Copy the Manifest under a temporary name and rename it, so no device ever reads half a file:
 
    ```bash
@@ -318,6 +330,7 @@ Devices from 0.7.0 on refuse a Manifest without `manifestSignature` (`Unsigned`)
 - [ ] The Manifest is signed for the channel it's published as (`--channel`), and wasn't edited afterwards except for `url`
 - [ ] The image is the app image (`firmware.bin` / `.ino.bin`), built with `min_spiffs.csv`
 - [ ] The image has a versioned name, signed with the product's Signing Key
+- [ ] Signed with `--server`, and the roots note kept with the release; roots ending soon read
 - [ ] The image was uploaded before the Manifest, and the Manifest was replaced by renaming
 - [ ] `curl` gets both with `200` over HTTPS, and the Manifest isn't cached
 - [ ] One device installed it, restarted, and confirmed it, before the rest of your devices check

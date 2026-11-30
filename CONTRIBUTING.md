@@ -28,6 +28,8 @@ builds every sketch in `examples/` for one board. `scripts/check-format.sh` chec
 
 The web pages are written as plain HTML, CSS and JavaScript in `src/web/<page>/`, with all their text in `src/web/strings.en.json`. `scripts/build-web.py` turns each page into one gzipped file inside a generated header (`src/web/generated/`), which is committed, so building the library needs no extra tools. Run it after changing a page; `scripts/build-web.py --check` fails if a header is out of date. A link to an absolute path, such as `/custom.css`, isn't inlined: the device serves it.
 
+`scripts/sign-firmware.py` finds the certificate bundle in a firmware image and looks its roots up in `scripts/root-cas.json`, which `scripts/update-root-cas.py` makes from the CCADB's public reports and Mozilla's root lifecycle schedule. Run it before each release and commit the result, so the release ships current dates. `scripts/test_sign_firmware.py` tests both scripts (CI runs it); `scripts/testdata/esp-idf-5.5-crt-bundle.bin` is the bundle from an Arduino-ESP32 3.3.12 image, which pins the format. When a new Arduino-ESP32 changes the bundle's format, add its bundle there.
+
 The Time Section's zone picker uses `src/web/common/zones.js`, the named zones of the tz database with their POSIX rules, written by `scripts/build-zones.py` from the computer's own zoneinfo (`/usr/share/zoneinfo` by default). Run it after a tz database update that changes a rule, then `scripts/build-web.py`, and commit both.
 
 The library's logic reaches the hardware only through small interfaces in `src/core/` (`WifiDriver`, `Storage`, `Clock`, `HttpServer`, `LogSink` and `System`). The ESP32 versions are in `src/platform/esp32/`; the unit tests use the fakes in `test/fakes/` instead, which is why they run without a board.
@@ -73,3 +75,4 @@ Check each merge request for these:
 - [ ] Native tests cover the change, and `pio test -e native` passes.
 - [ ] Hardware code changes are checked on a board (`test/test_hw_platform`, see [On-device tests](#on-device-tests)).
 - [ ] `CHANGELOG.md` has an entry under "Unreleased" for anything a user would notice.
+- [ ] For a release: `scripts/update-root-cas.py` run and `scripts/root-cas.json` committed.
