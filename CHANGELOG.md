@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+
+- `docs/update-security.md`: what the signature and HTTPS each protect on a firmware update, the device's checks in order, keeping, losing and rotating the Signing Key (a bridge release to a new address), what the device's HTTPS checks and doesn't (no dates, no revocation), and how certificate expiry, intermediate changes and root changes (Let's Encrypt's ISRG Root X1 until 2030 and its Generation Y roots) affect devices, with `setRootCa()` as a way to choose the roots yourself.
+
 ### Changed
 
 - The README and `docs/update-server.md` point to the released Update Server, [esp-manager-server](https://github.com/richarddeweerd/esp-manager-server) 0.1.0 (`ghcr.io/richarddeweerd/esp-manager-server`).
