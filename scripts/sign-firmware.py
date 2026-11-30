@@ -243,6 +243,7 @@ def sign(args):
 ROOTS_DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "root-cas.json")
 # How far ahead the summary warns about roots that stop being trusted.
 ROOTS_WARN_YEARS = 3
+ROOTS_DATA_OLD_DAYS = 365
 
 
 def der_item(data, pos):
@@ -550,6 +551,15 @@ def roots_note(image_name, entries, data, server=None, anchor=None, today=None):
             f"Dates from root-cas.json of {data.get('generated', '?')} (CCADB and Mozilla's root lifecycle "
             f"schedule); {len(known)} of {len(roots)} roots found in it."
         )
+        try:
+            age = (today - datetime.date.fromisoformat(data.get("generated", ""))).days
+        except ValueError:
+            age = None
+        if age is not None and age > ROOTS_DATA_OLD_DAYS:
+            lines.append(
+                f"root-cas.json is {age // 365} year(s) old: dates set since then are missing. Use the "
+                "one from a newer EspManager, or run update-root-cas.py."
+            )
     lines.append(
         "The device doesn't check dates: these say when certificate authorities will move their "
         "chains away from a root, after which firmware that only trusts the old root can't reach "

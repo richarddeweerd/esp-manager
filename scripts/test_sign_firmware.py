@@ -150,6 +150,14 @@ class NoteTest(unittest.TestCase):
         self.assertEqual(rows[2].split()[:3], ["2040-01-01", "2045-01-01", "included"])
         self.assertEqual(rows[4].split()[:3], ["-", "-", "unknown"])
 
+    def test_old_data(self):
+        data = {"generated": "2024-06-01", "roots": {}}
+        note = signer.roots_note("fw.bin", fake_entries(1), data, today=datetime.date(2026, 11, 30))
+        self.assertIn("root-cas.json is 2 year(s) old", signer.summary(note))
+        data["generated"] = "2026-01-01"
+        note = signer.roots_note("fw.bin", fake_entries(1), data, today=datetime.date(2026, 11, 30))
+        self.assertNotIn("old:", note)
+
     def test_without_data(self):
         note = signer.roots_note("fw.bin", fake_entries(3), None)
         self.assertIn("No root-cas.json", note)
