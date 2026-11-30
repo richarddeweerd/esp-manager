@@ -160,7 +160,8 @@ class EspManagerServer:
         self.process = subprocess.Popen(
             [self.binary, "serve"], stdout=log, stderr=subprocess.STDOUT,
             env=self.env(PUBLIC_URL=f"https://{UPDATE_ADDRESS}:{UPDATE_PORT}", TLS_MODE="proxy",
-                         HTTP_ADDR=f"127.0.0.1:{self.port}", ADMIN_USER="rig",
+                         HTTP_ADDR=f"127.0.0.1:{self.port}", TRUSTED_PROXIES="127.0.0.1",
+                         ADMIN_USER="rig",
                          ADMIN_PASSWORD_FILE=password))
         deadline = time.monotonic() + 15
         while True:
