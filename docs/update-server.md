@@ -2,7 +2,7 @@
 
 This guide is for the Developer. It shows how to serve firmware updates to your devices: what the server has to do, three ways to set one up with ordinary web servers (a hosted HTTPS server, a plain HTTP server behind a reverse proxy that handles HTTPS, and a server with your own certificate authority), how to prepare and publish each new firmware version, and everything you need to [write an Update Server of your own](#writing-your-own-update-server): the Manifest format, the Signed Statement and how to check a signature.
 
-How the device side works (`esp.updates()`, events, confirming, rollback, downgrades) is in the [README](../README.md#firmware-updates) under *Firmware updates*. This guide assumes you've read that, and describes EspManager 0.7.0 and later.
+How the device side works (`esp.updates()`, events, confirming, rollback, downgrades) is in the [README](../README.md#firmware-updates) under *Firmware updates*; what the signature and HTTPS protect, and how keys and certificates age, is in [Firmware update security](update-security.md). This guide assumes you've read that, and describes EspManager 0.7.0 and later.
 
 > **A ready-made Update Server**: [esp-manager-server](https://github.com/richarddeweerd/esp-manager-server) is a Docker image, `ghcr.io/richarddeweerd/esp-manager-server`, with HTTPS (Let's Encrypt or behind a reverse proxy), several products and channels, an admin interface with each channel's history, uploads from CI with API keys, and a check of every upload's signature for its channel before devices see it. Its README has a quick start. This guide is for serving updates with any other web server, and for writing a server of your own.
 
