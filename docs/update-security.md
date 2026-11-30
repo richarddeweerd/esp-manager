@@ -11,6 +11,7 @@ Contents:
 - [The Signing Key over the years](#the-signing-key-over-the-years)
 - [HTTPS on the device](#https-on-the-device)
 - [Certificates over the years](#certificates-over-the-years)
+- [The roots note with each release](#the-roots-note-with-each-release)
 - [What an attacker can do](#what-an-attacker-can-do)
 - [Checklist](#checklist)
 
@@ -139,11 +140,12 @@ Today, certificates come from Generation Y intermediates, but the default chain 
 
 How to stay ahead of it:
 
-1. **Keep devices updating.** Every release carries the bundle of the Arduino-ESP32 it was built with. A fleet that updates every few months always has a current bundle; the devices at risk are the ones left on old firmware for years. Ship releases regularly, even small ones. Devices that stopped updating show it in `lastResult()` and on their Management Interface's *Updates* tab; esp-manager-server's download counts show how much of the fleet picks up each release.
-2. **Test the real chain on a real device** whenever you upgrade Arduino-ESP32 or your CA announces a change: flash a board with the new build and let it check your actual Update Server. A wrong root shows up at once as `ServerUnreachable`.
+1. **Release at least once a year, built with the current Arduino-ESP32.** Every release carries the bundle of the Arduino-ESP32 it was built with, so a rebuild with the old toolchain changes nothing: upgrade it first. A year, not longer, because the window can be short: a new root has to reach Mozilla's list, then ESP-IDF, then Arduino-ESP32, then your firmware, then your devices, all before the CA stops serving chains to the old root, and devices themselves take months to follow (an Owner with the `Notify` policy installs when they get to it, a device that's off doesn't check). A yearly release leaves at least one chance inside that window; every two years can miss it. What counts is what devices *run*, not what you published: devices that stopped updating show it in `lastResult()` and on their Management Interface's *Updates* tab, and esp-manager-server's download counts show how much of the fleet picks up each release.
+2. **Check every release against the real chain.** Sign with `--server` (see [below](#the-roots-note-with-each-release)), which refuses an image that couldn't reach your Update Server. When you upgrade Arduino-ESP32 or your CA announces a change, also flash a board with the new build and let it check the server: a wrong root shows up at once as `ServerUnreachable`.
 3. **Follow your CA's announcements.** For Let's Encrypt, the [API announcements](https://community.letsencrypt.org/c/api-announcements/18) category, and the dates on the [Chains of Trust](https://letsencrypt.org/certificates/) page.
 4. **When a root change is coming, release before it.** Once an Arduino-ESP32 version ships the new root, release firmware built with it while the old chain still works. Devices install it over the old chain and are ready for the new one.
-5. **Or take the roots into your own hands**, with `setRootCa()`, below.
+5. **When the roots note warns about your server's root**, plan the move then, not at the next yearly release.
+6. **Or take the roots into your own hands**, with `setRootCa()`, below: an Update Server on its own hostname with a certificate from your own CA, valid for 20 years or more, takes public roots out of the picture. Worth the work for devices you can't count on updating.
 
 ### Choosing the roots yourself with `setRootCa()`
 
@@ -153,6 +155,44 @@ How to stay ahead of it:
 - **Specific public roots**, such as ISRG Root X1 and Root YR together (download them from your CA's site). Firmware then accepts both the current and the next Let's Encrypt chain, whatever the bundle of a later Arduino-ESP32 holds. You take over the bundle's job: if your CA adds or retires a root, you update the list in a release, before it's needed.
 
 Whichever way, test the new list on a device against the real server before releasing it: a release whose list doesn't match the server strands every device that installs it.
+
+## The roots note with each release
+
+`sign-firmware.py sign` finds the certificate bundle in the image it signs and writes a note on it next to the Manifest, `<channel>.roots.txt`. Keep it with the release: it records which roots the devices running that release trust, for as long as they run it.
+
+```text
+1.4.0 on channel stable
+
+Certificate roots built into firmware-1.4.0.bin: 150.
+Dates from root-cas.json of 2026-11-30 (CCADB and Mozilla's root lifecycle schedule); 149 of 150 roots found in it.
+...
+Update Server https://updates.example.com/thermostat/: its chain ends at ISRG Root X1, which is in this firmware. The root expires 2035-06-04; root programs trust it for HTTPS until 2030-06-04 (Mozilla's root lifecycle schedule, from the certificate's start).
+
+26 roots are no longer in Mozilla's list; this firmware still trusts them, newer Arduino-ESP32 versions don't.
+Root programs stop trusting these for HTTPS within 3 years:
+  2027-04-15  USERTrust ECC Certification Authority
+  ...
+
+Every root, by the date root programs stop trusting it for HTTPS:
+  HTTPS trust ends  expires     Mozilla   root
+  2027-04-15        2038-01-18  included  USERTrust ECC Certification Authority
+  ...
+```
+
+For each root it gives two dates:
+
+- **expires**: the certificate's *not after*. The device ignores it, so it's for reference.
+- **HTTPS trust ends**: when Mozilla stops (or stopped) trusting the root for websites. This is the date that counts: after it, certificate authorities stop issuing chains that end at the root, and the next Arduino-ESP32 drops it. Mozilla's distrust date where it set one, otherwise its root lifecycle schedule: 15 years after the root's key was made, with the certificate's start standing in for that date.
+
+The summary lists roots already removed from Mozilla's list, roots past their date, and roots ending within 3 years. It also says when `root-cas.json` is more than a year old, since dates set after it was made are missing. What to do with it: if the root your Update Server's chain ends at is in that list, plan the move described [above](#the-root-changes-this-one-needs-planning) now, while devices can still be updated.
+
+Options:
+
+- `--server URL` (the address in `setServer()`) fetches the server's certificate chain with `openssl` and follows it the way the device does, checking the signature with the root's key. If it doesn't end at a root in the image, nothing is signed: devices that installed it could never update again. The note then names the server's root and its dates.
+- `--root-ca FILE` is for sketches that call `setRootCa()`: give the same PEM, and the note and the check use those roots instead of the bundle. Your own CA's expiry comes from its certificate.
+- `sign-firmware.py roots [--server URL] [--root-ca FILE] firmware.bin` prints the note without signing, for an image already in the field.
+
+The dates come from `scripts/root-cas.json`, which `scripts/update-root-cas.py` makes from the [CCADB](https://www.ccadb.org/resources)'s public reports; each EspManager release ships a fresh one. Copy it along with `sign-firmware.py` (a CI job that downloads the script downloads both), or point to a copy with `--roots-data`. Without it the note lists the roots without dates.
 
 ## What an attacker can do
 
@@ -175,7 +215,12 @@ Once per product:
 
 For each release:
 
-- [ ] Built with a current Arduino-ESP32, and checked on a real device against the real Update Server.
+- [ ] Built with a current Arduino-ESP32, and signed with `--server` so the image is checked against the real Update Server.
+- [ ] The roots note (`<channel>.roots.txt`) kept with the release, and its summary read: is the server's root ending soon?
+
+Every year at least:
+
+- [ ] A release built with the current Arduino-ESP32, and installed by the fleet, not only published.
 
 Every few months:
 

@@ -1,0 +1,2003 @@
+{
+ "generated": "2026-11-30",
+ "sources": [
+  "https://ccadb.my.salesforce-sites.com/mozilla/IncludedRootCertificateReportPEMCSV",
+  "https://ccadb.my.salesforce-sites.com/mozilla/RemovedCACertificateReportPEMCSV",
+  "https://ccadb.my.salesforce-sites.com/ccadb/Report?Name=TLSServerAuthenticationCSV",
+  "https://wiki.mozilla.org/index.php?title=CA/Root_CA_Lifecycles&action=raw"
+ ],
+ "roots": {
+  "01CEDDC89EB656AE8C8292FD8D7163D9A5EEF91B9983C6DCEAD1DC66518C8167": {
+   "name": "D-TRUST EV Root CA 2 2023",
+   "owner": "D-Trust",
+   "notAfter": "2038-05-09",
+   "mozilla": "included",
+   "tlsEnd": "2038-05-09",
+   "tlsEndBasis": "Mozilla's root lifecycle schedule, from the certificate's start"
+  },
+  "04029026491D69AED10E10EB031CCAA4F4965049DBC07F456C51ED1F378AAB4E": {
+   "name": "thawte Primary Root CA - G3",
+   "owner": "DigiCert",
+   "notAfter": "2037-12-01",
+   "mozilla": "removed",
+   "removedIn": "NSS NSS 3.60"
+  },
+  "0414F71EAA8C54FE14D9123181A3E56981A24C55FE04B4A81E0956C8443F3D7F": {
+   "name": "Fina Root CA",
+   "owner": "Financijska agencija (Fina)",
+   "notAfter": "2035-11-24",
+   "mozilla": "other"
+  },
+  "049E32C4A0786A348B840CD1FC96839CC52DFD8F6A8CDC1079B2142253067EF5": {
+   "name": "vTrus ECC Root CA",
+   "owner": "iTrusChina Co., Ltd.",
+   "notAfter": "2043-07-31",
+   "mozilla": "included",
+   "tlsEnd": "2033-07-31",
+   "tlsEndBasis": "Mozilla's root lifecycle schedule, from the certificate's start"
+  },
+  "04FE9A559A78D55729B7E5D79B173EAB49A194DF035D011F6FB6D194638A28ED": {
+   "name": "ISRG Root X2",
+   "owner": "Internet Security Research Group",
+   "notAfter": "2040-09-17",
+   "mozilla": "included",
+   "tlsEnd": "2035-09-04",
+   "tlsEndBasis": "Mozilla's root lifecycle schedule, from the certificate's start"
+  },
+  "053274EB4FE13F809374AF7879284A03678F4042E6E94D254E2F6D4A748E1B04": {
+   "name": "QuoVadis Root CA 3 G3",
+   "owner": "DigiCert",
+   "notAfter": "2042-01-12",
+   "mozilla": "other"
+  },
+  "0565EA5E2C5DF980D4563529DFF280D99010CF02A8E50F2376DD795FA97DDBF6": {
+   "name": "Atos TrustedRoot Root CA RSA TLS 2021",
+   "owner": "Atos",
+   "notAfter": "2041-04-17",
+   "mozilla": "included",
+   "tlsEnd": "2036-04-22",
+   "tlsEndBasis": "Mozilla's root lifecycle schedule, from the certificate's start"
+  },
+  "065D43F4C81B18BE6989435AEA98144938DB896DC9EB6573BF219CDEC2AF6D80": {
+   "name": "DigiCert High Assurance EV Root CA",
+   "owner": "DigiCert",
+   "notAfter": "2031-11-10",
+   "mozilla": "other"
+  },
+  "073BA69009665029D9FCC2413333EBFD5CB7D24D85963B423A3AB0EDD4ED7CE5": {
+   "name": "Security Communication RootCA3",
+   "owner": "SECOM Trust Systems Co., Ltd.",
+   "notAfter": "2038-01-18",
+   "mozilla": "removed",
+   "removedIn": "NSS 3.107"
+  },
+  "078EC116C40E84A2F448A8DB1D2BB66784A69086E071D3674905892D8341BC45": {
+   "name": "NAVER Cloud Trust Services ECC Root G1",
+   "owner": "NAVER Cloud Trust Services",
+   "notAfter": "2043-06-06",
+   "mozilla": "other"
+  },
+  "08DACA5371710860D04DE171AD1FB84611DE226C59208F0642A034111116604A": {
+   "name": "Class 3 Public Primary Certification Authority - G2",
+   "owner": "DigiCert",
+   "notAfter": "2028-08-01",
+   "mozilla": "removed",
+   "removedIn": "NSS NSS 3.23"
+  },
+  "09BB8F712C60EFE1EF6C5FAC80CA98A680E58AE1C384F6B2C6FE23F69722724F": {
+   "name": "Swisscom Root EV CA 2",
+   "owner": "Swisscom (Switzerland) Ltd",
+   "notAfter": "2031-06-25",
+   "mozilla": "removed",
+   "removedIn": "NSS NSS 3.32"
+  },
+  "09CEEF133F6CB8E0DC2DAC2C1F366168F0AC48C81FD6302EE41390E6C5A5C0F5": {
+   "name": "SecureSign Root CA12",
+   "owner": "Cybertrust Japan / JCSI",
+   "notAfter": "2040-04-08",
+   "mozilla": "removed",
+   "removedIn": "NSS 3.125"
+  },
+  "09E9E469F981C8F10C494D3B20822F41E8E1586A31405BC8561A8609AFAA24A1": {
+   "name": "VeriSign Class 3 Public Primary Certification Authority - G5",
+   "owner": "DigiCert",
+   "notAfter": "2036-07-16",
+   "mozilla": "removed",
+   "removedIn": "NSS NSS 3.60"
+  },
+  "0AD748AD619481803A03D372543B42D402BEC6F273323D364E8BCBE6526C4560": {
+   "name": "GeoTrust Primary Certification Authority",
+   "owner": "DigiCert",
+   "notAfter": "2036-07-16",
+   "mozilla": "removed",
+   "removedIn": "NSS NSS 3.60"
+  },
+  "0E5C2CB50C8CC27FF4E1C72805073A671BBC51763B8310735C6FEC3BDE93F9EB": {
+   "name": "GTS Root R2",
+   "owner": "Google Trust Services LLC",
+   "notAfter": "2036-06-22",
+   "mozilla": "removed",
+   "removedIn": "NSS NSS 3.74"
+  },
+  "0E9EF07B096E0E474D06339130CC51C51356BFBF882AE684C43AB5CAAE9371B1": {
+   "name": "SwissSign Silver CA - G2",
+   "owner": "SwissSign AG",
+   "notAfter": "2036-10-25",
+   "mozilla": "removed",
+   "removedIn": "NSS 3.108"
+  },
+  "0F0AFC4D1673EDDDCDB11A28B9E688AD043454DE33930CCF448B0282AD77EDB4": {
+   "name": "T-TeleSec GlobalRoot Class 2",
+   "owner": "Deutsche Telekom Security GmbH",
+   "notAfter": "2033-10-01",
+   "mozilla": "included",
+   "tlsEnd": "2027-04-15",
+   "tlsEndBasis": "Mozilla's root lifecycle removal list"
+  },
+  "0F90E5FF2D330507951E77F0E6AE849A85043D2F8E7A5BAF3289FE0930403B51": {
+   "name": "Entrust Root Certification Authority - G2",
+   "owner": "Sectigo",
+   "notAfter": "2030-12-07",
+   "mozilla": "other"
+  },
+  "1050146FE63A545F2AEF5C60770133E15465631590099BE2C1AB4715CA5C9C2A": {
+   "name": "CA Disig Root R1",
+   "owner": "Disig, a.s.",
+   "notAfter": "2042-07-19",
+   "mozilla": "removed",
+   "removedIn": "NSS NSS 3.35"
+  },
+  "112633F3DCB6C8735B5B0DCB9616B86CD26DAB9DC7039756EEC29637ECF4D82E": {
+   "name": "thawte Primary Root CA - G2",
+   "owner": "DigiCert",
+   "notAfter": "2038-01-18",
+   "mozilla": "removed",
+   "removedIn": "NSS NSS 3.60"
+  },
+  "12F8FF2FF1E91ADFBE97A5DB4D6AA54ADE8959A151D11114D6306971E6E980DC": {
+   "name": "Trustwave Global ECC P384 Certification Authority",
+   "owner": "SSL.com",
+   "notAfter": "2042-08-23",
+   "mozilla": "removed",
+   "removedIn": "NSS 3.123"
+  },
+  "176593AA15AC89093647EDA30489AAC7628B8BC47009FB0872A7233E533983FE": {
+   "name": "GLOBALTRUST 2015",
+   "owner": "e-commerce monitoring GmbH",
+   "notAfter": "2040-06-10",
+   "mozilla": "other"
+  },
+  "19EC05CD615B29CFEDCBA511D759620C9BA31F1FF1C985C7373C8D4BE9128588": {
+   "name": "Certplus Root CA G2",
+   "owner": "DocuSign (OpenTrust/Keynectis)",
+   "notAfter": "2038-01-15",
+   "mozilla": "removed",
+   "removedIn": "NSS NSS 3.41"
+  },
+  "1AB88FE2C48A31F5435F3EE3A22F354379CC1E28BDEBB3D1E702ED4817441589": {
+   "name": "GTS Root R1",
+   "owner": "Google Trust Services LLC",
+   "notAfter": "2036-06-22",
+   "mozilla": "included",
+   "tlsEnd": "2031-06-22",
+   "tlsEndBasis": "Mozilla's root lifecycle schedule, from the certificate's start"
+  },
+  "1B3CF7B332D65B1EF518CFA49F19B8548A0AAA1B0F8C337CE1C1C5ED1E536BF7": {
+   "name": "AC RAIZ FNMT-RCM",
+   "owner": "Government of Spain, Fábrica Nacional de Moneda y Timbre (FNMT)",
+   "notAfter": "2030-01-01",
+   "mozilla": "included",
+   "tlsEnd": "2027-04-15",
+   "tlsEndBasis": "Mozilla's root lifecycle removal list"
+  },
+  "1B7B9A04A98606AEE87D5921003A18911B63D304B02B0909BBC3F1D5061D5BD0": {
+   "name": "D-TRUST Root Class 3 CA 2 2009",
+   "owner": "D-Trust",
+   "notAfter": "2029-11-05",
+   "mozilla": "included",
+   "tlsEnd": "2027-04-15",
+   "tlsEndBasis": "Mozilla's root lifecycle removal list"
+  },
+  "1BCBA5C0BF6A07947730BA1AFE4CE5EC4D08F9C3B98D6152E0AC264E082421EE": {
+   "name": "GlobalSign Root E46",
+   "owner": "GlobalSign nv-sa",
+   "notAfter": "2046-03-20",
+   "mozilla": "included",
+   "tlsEnd": "2034-03-20",
+   "tlsEndBasis": "Mozilla's root lifecycle schedule, from the certificate's start"
+  },
+  "1BFBA20A847A9D845934E1E6160F7892118BE5846C13E3B4D67995123A62FBCB": {
+   "name": "Visa Public ECC Root CA",
+   "owner": "Visa",
+   "notAfter": "2041-03-15",
+   "mozilla": "other"
+  },
+  "1CEE5100AF4D9C6477F04207FC9ED194D84BB53FD23033E56879FAD4717C520F": {
+   "name": "NAVER Cloud Trust Services RSA Root G1",
+   "owner": "NAVER Cloud Trust Services",
+   "notAfter": "2043-06-06",
+   "mozilla": "other"
+  },
+  "1CFA10A36BD000D255F322A1D281DFFF91BF0CB5C9B434C2130DC00A58BEA787": {
+   "name": "StartCom Certification Authority",
+   "owner": "Start Commercial (StartCom) Ltd.",
+   "notAfter": "2036-09-17",
+   "mozilla": "removed",
+   "removedIn": "NSS NSS 3.34"
+  },
+  "1D3B979CCD463DFA858672C7AF6B8EA47E87D73D6F620F5B6EF80E7D3D6F52C6": {
+   "name": "Symantec Class 2 Public Primary Certification Authority - G4",
+   "owner": "DigiCert",
+   "notAfter": "2038-01-18",
+   "mozilla": "removed",
+   "removedIn": "NSS NSS 3.54"
+  },
+  "1E08B38A1CF8303601080F4F1E8C04DE64F3D579169804D1BABA929B45960409": {
+   "name": "BJCA Global Root CA1",
+   "owner": "BEIJING CERTIFICATE AUTHORITY Co., Ltd.",
+   "notAfter": "2044-12-12",
+   "mozilla": "included",
+   "tlsEnd": "2034-12-19",
+   "tlsEndBasis": "Mozilla's root lifecycle schedule, from the certificate's start"
+  },
+  "1E94B504AA1CC8BA8E928E466D38E39A24155F9AF4DD3F2710C883CFE4EA7DAD": {
+   "name": "Telekom Security TLS ECC Root 2020",
+   "owner": "Deutsche Telekom Security GmbH",
+   "notAfter": "2045-08-25",
+   "mozilla": "included",
+   "tlsEnd": "2035-08-25",
+   "tlsEndBasis": "Mozilla's root lifecycle schedule, from the certificate's start"
+  },
+  "1F327BEAC723431896AEA29C156BB057A27057DA1728C71731DAD52D2200EE69": {
+   "name": "DigiCert Trusted Root G4",
+   "owner": "DigiCert",
+   "notAfter": "2038-01-15",
+   "mozilla": "other"
+  },
+  "1F520FB57E00CA3E0EF4CE0704C8BA8934069066F88D4F48DDB9A1A04E60BF56": {
+   "name": "Microsec e-Szigno Root CA 2009",
+   "owner": "Microsec Ltd.",
+   "notAfter": "2029-12-30",
+   "mozilla": "included",
+   "tlsEnd": "2027-04-15",
+   "tlsEndBasis": "Mozilla's root lifecycle removal list"
+  },
+  "1F9EB68A23DB33A76F616E35C289C2A120A7895C4F76AA09996531A3DD4B5CE0": {
+   "name": "ComSign Secured CA",
+   "owner": "ComSign",
+   "notAfter": "2029-03-16",
+   "mozilla": "removed",
+   "removedIn": "NSS NSS 3.32"
+  },
+  "1FC11D7838792D05CE76753F6DC70A7EADB890B0B03AAF45487CAE5CE35F59C4": {
+   "name": "Hellenic Academic and Research Institutions RootCA 2011",
+   "owner": "HARICA",
+   "notAfter": "2031-12-01",
+   "mozilla": "removed",
+   "removedIn": "NSS NSS 3.80"
+  },
+  "20579A7FA60179758D7F5914C1EDCDA977B8FD70D1CA28A1613FD5FD37EA4591": {
+   "name": "GTS Root R4",
+   "owner": "Google Trust Services LLC",
+   "notAfter": "2036-06-22",
+   "mozilla": "included",
+   "tlsEnd": "2031-06-22",
+   "tlsEndBasis": "Mozilla's root lifecycle schedule, from the certificate's start"
+  },
+  "205CD12A0EA475AF9FB3F57D22C05C783DBE21526B164F6400EE5D42BCB9C0FC": {
+   "name": "ACEDICOM Root",
+   "owner": "EDICOM",
+   "notAfter": "2028-04-13",
+   "mozilla": "removed",
+   "removedIn": "NSS NSS 3.34"
+  },
+  "2102FDA7BB10BDD1CCA494A2BE66E32E15572CC73730736E82421FD39C9E26F5": {
+   "name": "TeliaSonera Root CA v1",
+   "owner": "Telia Company",
+   "notAfter": "2032-10-18",
+   "mozilla": "removed",
+   "removedIn": "NSS 3.123"
+  },
+  "2265A872134D2AACCA1CEE045000F75356F38326D5A1C8BC70BCAF58983DB6B9": {
+   "name": "AC Raíz Certicámara S.A.",
+   "owner": "Certicámara",
+   "notAfter": "2030-04-02",
+   "mozilla": "removed",
+   "removedIn": "NSS NSS 3.41"
+  },
+  "275157ABC787192E2C36A21F2D8155E753F667A9A07E8BFD84EA744A739294A9": {
+   "name": "Trusted Certificate Services",
+   "owner": "Sectigo",
+   "notAfter": "2028-12-31",
+   "mozilla": "removed",
+   "removedIn": "NSS NSS 3.32"
+  },
+  "27F1002A447C5BA03C4EB9053FD514E8EB88E5873415ABC4D66DF060634DFD57": {
+   "name": "COMODO RSA Certification Authority",
+   "owner": "Sectigo",
+   "notAfter": "2038-01-18",
+   "mozilla": "included",
+   "tlsEnd": "2027-04-15",
+   "tlsEndBasis": "Mozilla's root lifecycle removal list"
+  },
+  "2AE38332E20A07B6DFBC549DFBC96B4B69CE76F4794311B8B3FC421A70F645C1": {
+   "name": "Class 2 Public Primary Certification Authority - G2",
+   "owner": "DigiCert",
+   "notAfter": "2028-08-01",
+   "mozilla": "removed",
+   "removedIn": "NSS NSS 3.27"
+  },
+  "2C23EF128D0ECF0B32DAD167F19F9901287697C70A4242D8804392F306445DE9": {
+   "name": "Certainly Root R1",
+   "owner": "Certainly LLC",
+   "notAfter": "2046-04-01",
+   "mozilla": "included",
+   "tlsEnd": "2036-04-01",
+   "tlsEndBasis": "Mozilla's root lifecycle schedule, from the certificate's start"
+  },
+  "2C63FD197383F8E1705B6EC4AEA2A4447A1F53570199FFCB46839E43A3F820CE": {
+   "name": "Class 3 Public Primary Certification Authority",
+   "owner": "DigiCert",
+   "notAfter": "2028-08-01",
+   "mozilla": "removed",
+   "removedIn": "NSS NSS 3.27"
+  },
+  "2D074A4D5B8A6F48F72F9A5FEF12339DAD65632AA9ACE5EFFCEE208B3DDC9B67": {
+   "name": "DVV Gov. Root CA - G3 RSA",
+   "owner": "Government of Finland, Population Register Centre’s (Väestörekisterikeskus, VRK)",
+   "notAfter": "2042-05-05",
+   "mozilla": "other"
+  },
+  "2F0CDE81F2EEB640DA2990B73A31E2172FB59807966B593BB9F403E976B0F533": {
+   "name": "Starfield Root Certificate Authority - G2",
+   "owner": "GoDaddy",
+   "notAfter": "2037-12-31",
+   "mozilla": "included",
+   "tlsEnd": "2027-04-15",
+   "tlsEndBasis": "Mozilla's root lifecycle removal list"
+  },
+  "2F5F7B65D92C06EFD67801DDEE03FF143B82F11236946842DA74052246B02530": {
+   "name": "emSign Root CA - G1",
+   "owner": "eMudhra Technologies Limited",
+   "notAfter": "2043-02-18",
+   "mozilla": "included",
+   "tlsEnd": "2026-11-16",
+   "tlsEndBasis": "Mozilla's distrust date"
+  },
+  "2F73E128136B03E27004EAF65EDA94D7C3CF9FCC8B54327FF66B2310C8C33B9E": {
+   "name": "Sectigo Public Server Authentication Root E46",
+   "owner": "Sectigo",
+   "notAfter": "2046-03-21",
+   "mozilla": "included",
+   "tlsEnd": "2036-03-22",
+   "tlsEndBasis": "Mozilla's root lifecycle schedule, from the certificate's start"
+  },
+  "2F9CF0C4A96CF91BC2C02E7C9314ADE03BB5EFEA989FFC233ABDF9AAB7837362": {
+   "name": "Atos TrustedRoot 2011",
+   "owner": "Atos",
+   "notAfter": "2030-12-31",
+   "mozilla": "other"
+  },
+  "2FAB16B84325529639A1ECAA772A39814B6456CA68E5E017E3F9A8787E250FFC": {
+   "name": "Amazon Root CA 3",
+   "owner": "Amazon Trust Services",
+   "notAfter": "2040-05-26",
+   "mozilla": "included",
+   "tlsEnd": "2030-05-26",
+   "tlsEndBasis": "Mozilla's root lifecycle schedule, from the certificate's start"
+  },
+  "32B915B58CBF59C721C68E35BCD237F543020BA7576D272E5232221EEEA12172": {
+   "name": "UCA Global G2 Root",
+   "owner": "Shanghai Electronic Certification Authority Co., Ltd.",
+   "notAfter": "2040-12-31",
+   "mozilla": "included",
+   "tlsEnd": "2031-03-11",
+   "tlsEndBasis": "Mozilla's root lifecycle schedule, from the certificate's start"
+  },
+  "3320D8C4A37FDAAA85D4E251A05D2EC661C6873AD437DAF892602E151A2DA6CF": {
+   "name": "Hellenic Academic and Research Institutions RootCA 2015",
+   "owner": "HARICA",
+   "notAfter": "2040-06-30",
+   "mozilla": "included",
+   "tlsEnd": "2030-07-07",
+   "tlsEndBasis": "Mozilla's root lifecycle schedule, from the certificate's start"
+  },
+  "33FD5FC097D472DD50BBC47EDDE854E177CB33DFDBE53E419D632EAAFD61878C": {
+   "name": "GlobalSign (GlobalSign Root CA - R6)",
+   "owner": "GlobalSign nv-sa",
+   "notAfter": "2034-12-10",
+   "mozilla": "included",
+   "tlsEnd": "2029-12-10",
+   "tlsEndBasis": "Mozilla's root lifecycle schedule, from the certificate's start"
+  },
+  "3455A4C6FBEC86F4F02B35A37B5E6CF74C35ACAC1F7AA3A056BE6E656CA17A06": {
+   "name": "Starfield Services Root Certificate Authority - G2",
+   "owner": "Amazon Trust Services",
+   "notAfter": "2037-12-31",
+   "mozilla": "included",
+   "tlsEnd": "2027-04-15",
+   "tlsEndBasis": "Mozilla's root lifecycle removal list"
+  },
+  "34F6AA8CA6ECB68A12E8956F6C91FA42A0986737D606E4F45E58E53A16806B69": {
+   "name": "Entrust Root Certification Authority - EC1",
+   "owner": "Sectigo",
+   "notAfter": "2037-12-18",
+   "mozilla": "other"
+  },
+  "36128D50756C86A3599AB648080322D7A61C1BB735931B499057EC3BEF713276": {
+   "name": "Class 1 Public Primary Certification Authority - G2",
+   "owner": "DigiCert",
+   "notAfter": "2028-08-01",
+   "mozilla": "removed",
+   "removedIn": "NSS NSS 3.23"
+  },
+  "362588CB736FFCA8E8CA1A485F8D0FD3FE4A32A1EDB3606E71A5F2F7986A4B34": {
+   "name": "Actalis Authentication Root CA",
+   "owner": "Actalis",
+   "notAfter": "2030-09-22",
+   "mozilla": "included",
+   "tlsEnd": "2028-04-15",
+   "tlsEndBasis": "Mozilla's root lifecycle schedule, from the certificate's start"
+  },
+  "369AA521C1E448B7CC6372D3D69B41F1AEAE603097D67006DBA70CC06A8E1430": {
+   "name": "Security Communication EV RootCA1",
+   "owner": "SECOM Trust Systems Co., Ltd.",
+   "notAfter": "2037-06-06",
+   "mozilla": "removed",
+   "removedIn": "NSS NSS 3.35"
+  },
+  "36E1C3DAD1E6E9545058867325C3CC79E4B9C70E41B86EAB1A550F7520C6D5D6": {
+   "name": "GlobalSign (GlobalSign Root CA - R3)",
+   "owner": "GlobalSign nv-sa",
+   "notAfter": "2029-03-18",
+   "mozilla": "included",
+   "tlsEnd": "2027-04-15",
+   "tlsEndBasis": "Mozilla's root lifecycle removal list"
+  },
+  "37336F8B465B72E438EC5304D386FEB10E5F7A7BF37E1C93EC2661BD3AD92DA2": {
+   "name": "Secure Certificate Services",
+   "owner": "Sectigo",
+   "notAfter": "2028-12-31",
+   "mozilla": "removed",
+   "removedIn": "NSS NSS 3.32"
+  },
+  "37965D5239E9FB1098267242AD609EB7BE4186435590EC75D6DF0E4AFEE41F4F": {
+   "name": "DigiCert TLS RSA4096 Root G5",
+   "owner": "DigiCert",
+   "notAfter": "2046-01-14",
+   "mozilla": "included",
+   "tlsEnd": "2036-01-15",
+   "tlsEndBasis": "Mozilla's root lifecycle schedule, from the certificate's start"
+  },
+  "38BD7D78D1682AF2A071511CC33607D72AFC8DFE39060D97E96089BFDFF1202A": {
+   "name": "Symantec Class 1 Public Primary Certification Authority - G4",
+   "owner": "DigiCert",
+   "notAfter": "2038-01-18",
+   "mozilla": "removed",
+   "removedIn": "NSS NSS 3.54"
+  },
+  "397DA2FAACAB0A2C3A4C4C92AF13361A64E69FDE24430200DADB150983FEB30A": {
+   "name": "Go Daddy Root Certificate Authority - G2",
+   "owner": "GoDaddy",
+   "notAfter": "2037-12-31",
+   "mozilla": "included",
+   "tlsEnd": "2027-04-15",
+   "tlsEndBasis": "Mozilla's root lifecycle removal list"
+  },
+  "3BE6F14E3FB7C64FA06002587411FE388E935C5B924A39010103989EC1CC5C47": {
+   "name": "QuoVadis Root CA 2",
+   "owner": "DigiCert",
+   "notAfter": "2031-11-24",
+   "mozilla": "other"
+  },
+  "3CDFB2A99A19FFB3297BB68CE91BC6E1E8BDCA902134735A0931E712CFFD841F": {
+   "name": "Government Root Certification Authority",
+   "owner": "Government of Taiwan, Government Root Certification Authority (GRCA)",
+   "notAfter": "2032-12-05",
+   "mozilla": "removed",
+   "removedIn": "NSS NSS 3.57"
+  },
+  "3CEE65E2C2F58AB66A5D200CB2CD28AAE4FB97360B4F9AEFCFAA98433DACE494": {
+   "name": "OpenTrust Root CA G2",
+   "owner": "DocuSign (OpenTrust/Keynectis)",
+   "notAfter": "2038-01-15",
+   "mozilla": "removed",
+   "removedIn": "NSS NSS 3.41"
+  },
+  "3DC6A0079602409063B020D72676BED736485B09620129C383120130863C9114": {
+   "name": "thawte Primary Root CA",
+   "owner": "DigiCert",
+   "notAfter": "2036-07-16",
+   "mozilla": "removed",
+   "removedIn": "NSS NSS 3.60"
+  },
+  "3E6690EADF63C34B36507FE4BC2A88C0A77C6844761763304746EAB6F14CC283": {
+   "name": "AC RAIZ FNMT-RCM SERVIDORES SEGUROS G2R",
+   "owner": "Government of Spain, Fábrica Nacional de Moneda y Timbre (FNMT)",
+   "notAfter": "2040-12-12",
+   "mozilla": "other"
+  },
+  "3EE27BFF67D090DD8E67848BB0D2083A075898EF71E2F1335563E799C2C393C1": {
+   "name": "E-Tugra Global Root CA RSA v3",
+   "owner": "E-Tugra",
+   "notAfter": "2045-03-12",
+   "mozilla": "removed",
+   "removedIn": "NSS NSS 3.92"
+  },
+  "412D555AA1AFDE0B362954E066CC10DD3EF6B7E27E1DB37BDFBBA49AF4CE3434": {
+   "name": "T-TeleSec GlobalRoot Class 3",
+   "owner": "Deutsche Telekom Security GmbH",
+   "notAfter": "2033-10-01",
+   "mozilla": "included",
+   "tlsEnd": "2027-04-15",
+   "tlsEndBasis": "Mozilla's root lifecycle removal list"
+  },
+  "41DDECE14AD35753E3C68A2FF7FEE1B4907087758AAB07F638A67442DD5D35E6": {
+   "name": "CommScope Public Trust ECC Root-01",
+   "owner": "ARRIS Technology, Inc.",
+   "notAfter": "2046-04-28",
+   "mozilla": "removed",
+   "removedIn": "NSS 3.118"
+  },
+  "420DB8024F846B2FC1243244BE1114BC9625CD88E88B9F163E8D5FF71E0E4A84": {
+   "name": "NetLock Arany (Class Gold) Főtanúsítvány",
+   "owner": "NETLOCK",
+   "notAfter": "2028-12-06",
+   "mozilla": "included",
+   "tlsEnd": "2027-04-15",
+   "tlsEndBasis": "Mozilla's root lifecycle removal list"
+  },
+  "4216F920B2A81EC8F89BCCD93195B5CC05A6A121E269310BFF0A37722F13C553": {
+   "name": "AAA Certificate Services",
+   "owner": "Sectigo",
+   "notAfter": "2028-12-31",
+   "mozilla": "other"
+  },
+  "42FA1845C15E2540FBDC1318C81FF3206CC47520D3A7612F1AAC7C3AF76DBF3D": {
+   "name": "LuxTrust Global Root 2",
+   "owner": "LuxTrust",
+   "notAfter": "2035-03-05",
+   "mozilla": "removed",
+   "removedIn": "NSS NSS 3.54"
+  },
+  "44A6CB4F1575C8331D3F7928A18AF648CBF65F0FC74FF7FF6FF6DEDD4B0DB916": {
+   "name": "DVV Gov. Root CA - G3 ECC",
+   "owner": "Government of Finland, Population Register Centre’s (Väestörekisterikeskus, VRK)",
+   "notAfter": "2042-05-05",
+   "mozilla": "other"
+  },
+  "45D455E704C234EF5B169B5FEF6626D83BD3BA060F9EA849BCE3BD1363F17B1D": {
+   "name": "Entrust Root Certification Authority",
+   "owner": "Sectigo",
+   "notAfter": "2026-11-27",
+   "mozilla": "other"
+  },
+  "46E31E20F6A411B76056A18A4752A1AB2FC134D48E98F488ED475F40D2ED9474": {
+   "name": "D-TRUST Root Class 3 CA 2 EV 2009",
+   "owner": "D-Trust",
+   "notAfter": "2029-11-05",
+   "mozilla": "included",
+   "tlsEnd": "2027-04-15",
+   "tlsEndBasis": "Mozilla's root lifecycle removal list"
+  },
+  "47434CAA89E03EFA5781EEFB30976AB539E435330C9746C115B8B1E0FB28B3FE": {
+   "name": "TWCA Root Certification Authority",
+   "owner": "Taiwan-CA Inc. (TWCA)",
+   "notAfter": "2030-12-31",
+   "mozilla": "included",
+   "tlsEnd": "2027-04-15",
+   "tlsEndBasis": "Mozilla's root lifecycle removal list"
+  },
+  "47E10321DE2408B5CEFCF90497B92C4A771F73983A75FEC54EB615311F11840E": {
+   "name": "Entrust Root Certification Authority - G4",
+   "owner": "Sectigo",
+   "notAfter": "2037-12-27",
+   "mozilla": "other"
+  },
+  "487CB58F08ED93A88AF14B840D5C19BE969C6C5D9E08691800327AC2ADDA2C8D": {
+   "name": "Buypass Class 2 Root CA",
+   "owner": "Buypass",
+   "notAfter": "2040-10-26",
+   "mozilla": "removed",
+   "removedIn": "NSS 3.134"
+  },
+  "48AEAF5C35E5C43E4930D60458514321EDC1F7B2C21E0760632281AE09C512A6": {
+   "name": "VeriSign Class 3 Public Primary Certification Authority - G3",
+   "owner": "DigiCert",
+   "notAfter": "2036-07-16",
+   "mozilla": "removed",
+   "removedIn": "NSS NSS 3.54"
+  },
+  "4941263FD5AD90909696DAA5B9BE9B66F8FB56ECE5DF337752BAFA5D816DD0CB": {
+   "name": "Verizon Global Root CA",
+   "owner": "DigiCert",
+   "notAfter": "2034-07-30",
+   "mozilla": "other"
+  },
+  "4A156F09AD1E51A1E4A8B0BDD9EBB63C724228964C0EA82E0D7B59E5651F0D77": {
+   "name": "SG TRUST SERVICES RACINE",
+   "owner": "SG Trust Services",
+   "notAfter": "2030-09-05",
+   "mozilla": "removed",
+   "removedIn": "NSS NSS 3.19.3"
+  },
+  "4A3F0BB40C980AFFC2B039F6F0BAC88FBEDBD6A54AECF102291BAF6C07CAAD3B": {
+   "name": "GeoTrust Primary Certification Authority - G3",
+   "owner": "DigiCert",
+   "notAfter": "2037-12-01",
+   "mozilla": "removed",
+   "removedIn": "NSS NSS 3.60"
+  },
+  "4AF2920FCEEC2DB46B6C535AB345856618FB97324E8FD9EC7805AD9DA63932DD": {
+   "name": "SSL.com TLS ECC Root CA 2022",
+   "owner": "SSL.com",
+   "notAfter": "2046-08-19",
+   "mozilla": "included",
+   "tlsEnd": "2037-08-25",
+   "tlsEndBasis": "Mozilla's root lifecycle schedule, from the certificate's start"
+  },
+  "4D4F465F0FD39BE5A8BB268B80D58AB1D399C8020CBD7DA1DAE0ECCFB1280F99": {
+   "name": "TrustAsia Global Root CA G3",
+   "owner": "TrustAsia Technologies, Inc.",
+   "notAfter": "2046-05-19",
+   "mozilla": "included",
+   "tlsEnd": "2036-05-20",
+   "tlsEndBasis": "Mozilla's root lifecycle schedule, from the certificate's start"
+  },
+  "4D9ED852A75AC7B92823B4745C46287FF52AE2E9F15F145FF5B7F9352C2FB23A": {
+   "name": "Certigna Root CA",
+   "owner": "Certigna",
+   "notAfter": "2033-10-01",
+   "mozilla": "other"
+  },
+  "5029D6483311A86707588F381E82DA4A632A57DC769C475CA7977ECC8F136803": {
+   "name": "Thailand National Root Certification Authority - G1",
+   "owner": "Thailand National Root Certificate Authority (Electronic Transactions Development Agency)",
+   "notAfter": "2036-03-27",
+   "mozilla": "other"
+  },
+  "50D31025991E82A1085AE84B7068AEBCACD440738A634A46ED5B1E261017E1D1": {
+   "name": "TrustAsia TLS RSA Root CA",
+   "owner": "TrustAsia Technologies, Inc.",
+   "notAfter": "2044-05-15",
+   "mozilla": "included",
+   "tlsEnd": "2039-05-15",
+   "tlsEndBasis": "Mozilla's root lifecycle schedule, from the certificate's start"
+  },
+  "5131CFC5D520AD083F4F27CDE3EC234A0EF6355403E4ED5390E530B423E9BEB3": {
+   "name": "Microsoft RSA Root Certificate Authority 2017",
+   "owner": "Microsoft Corporation",
+   "notAfter": "2042-07-18",
+   "mozilla": "included",
+   "tlsEnd": "2034-12-18",
+   "tlsEndBasis": "Mozilla's root lifecycle schedule, from the certificate's start"
+  },
+  "54BAEAD2D52D6D8AD6B2A2F4A037C8F383C91C4930D6B2AE7F8ACC381EE1DA18": {
+   "name": "COMODO Certification Authority",
+   "owner": "Sectigo",
+   "notAfter": "2029-12-31",
+   "mozilla": "other"
+  },
+  "55E3808716F92C4737453BFBAF921790EC9FD5BFE4F58C043A12F00FDF86D2F7": {
+   "name": "GlobalSign Root R46",
+   "owner": "GlobalSign nv-sa",
+   "notAfter": "2046-03-20",
+   "mozilla": "included",
+   "tlsEnd": "2034-03-20",
+   "tlsEndBasis": "Mozilla's root lifecycle schedule, from the certificate's start"
+  },
+  "565C0CD9C2843F165DA159BF2F54BC214783CC8B14064D09FCD31CF8006D00A2": {
+   "name": "Netrust Root CA 2",
+   "owner": "Netrust Pte Ltd",
+   "notAfter": "2041-09-01",
+   "mozilla": "other"
+  },
+  "56C26F47C33DA02AFA6D306E6C8BB2C317369277F6C18984B5F588DD35F867BC": {
+   "name": "AffirmTrust Premium ECC",
+   "owner": "Entrust",
+   "notAfter": "2040-12-31",
+   "mozilla": "removed",
+   "removedIn": "NSS 3.123"
+  },
+  "578072EC04C858B1EB294916FC07B2C4F27BD964B88C70DF39A1D43AA6AAABC4": {
+   "name": "Telia Root CA v2",
+   "owner": "Telia Company",
+   "notAfter": "2043-11-29",
+   "mozilla": "included",
+   "tlsEnd": "2033-11-29",
+   "tlsEndBasis": "Mozilla's root lifecycle schedule, from the certificate's start"
+  },
+  "57D88B417FB78BE305558C964B3663661EFFAF2EB6829D1D317D92001BF66C79": {
+   "name": "GTS Root R3",
+   "owner": "Google Trust Services LLC",
+   "notAfter": "2036-06-22",
+   "mozilla": "included",
+   "tlsEnd": "2031-06-22",
+   "tlsEndBasis": "Mozilla's root lifecycle schedule, from the certificate's start"
+  },
+  "5910BD72FCD6F1858130777AC2C2281588CF9C5729D3939DC84348FA63252AEB": {
+   "name": "Certainly Root E1",
+   "owner": "Certainly LLC",
+   "notAfter": "2046-04-01",
+   "mozilla": "included",
+   "tlsEnd": "2036-04-01",
+   "tlsEndBasis": "Mozilla's root lifecycle schedule, from the certificate's start"
+  },
+  "59FFC36A1E03C7E86DD444D1E90558E9F547F0D7EC2F036B92F81E208E14C32C": {
+   "name": "DigiCert Global Root G2",
+   "owner": "DigiCert",
+   "notAfter": "2038-01-15",
+   "mozilla": "included",
+   "tlsEnd": "2029-04-15",
+   "tlsEndBasis": "Mozilla's root lifecycle schedule, from the certificate's start"
+  },
+  "5CBE245423ACEBA4450A3ADB752BE02649E2346ED69EC3CF3BDCCB63C3E98790": {
+   "name": "CFCA EV ROOT",
+   "owner": "China Financial Certification Authority (CFCA)",
+   "notAfter": "2029-12-31",
+   "mozilla": "included",
+   "tlsEnd": "2029-04-15",
+   "tlsEndBasis": "Mozilla's root lifecycle schedule, from the certificate's start"
+  },
+  "5EEAB6FA5AC1499F0BE8641D4D7655C83FD374991D94EA94783A80FAF72E7F37": {
+   "name": "Certum Trusted Root CA",
+   "owner": "Asseco Data Systems S.A.",
+   "notAfter": "2043-03-16",
+   "mozilla": "included",
+   "tlsEnd": "2033-03-16",
+   "tlsEndBasis": "Mozilla's root lifecycle schedule, from the certificate's start"
+  },
+  "5EFB7FBB95DA42E3C24458E0A670A05D99BEF6B05F6674F34983F5BD70C64988": {
+   "name": "SwissSign Gold CA - G2",
+   "owner": "SwissSign AG",
+   "notAfter": "2036-10-25",
+   "mozilla": "other"
+  },
+  "5F7314B8C34C1932B5A414A24494606BF760654A7F11562BA2845E81AD19A9D0": {
+   "name": "ePKI Root Certification Authority",
+   "owner": "Chunghwa Telecom",
+   "notAfter": "2034-12-20",
+   "mozilla": "removed",
+   "removedIn": "NSS 3.126"
+  },
+  "605B67CE2AF818ED5FA9018D1EB66E601D63BAE7DEEE1398058D4F4DB228AD8A": {
+   "name": "DigiCert ECC P384 Root G5",
+   "owner": "DigiCert",
+   "notAfter": "2046-01-14",
+   "mozilla": "other"
+  },
+  "629844ED8C5DB0F721561FA3ED72F1780D3C37FFE2F8207CB5B3483A2ED6F217": {
+   "name": "SecureSign RootCA11",
+   "owner": "Cybertrust Japan / JCSI",
+   "notAfter": "2029-04-08",
+   "mozilla": "removed",
+   "removedIn": "NSS 3.107"
+  },
+  "633DD47DD8FBCB9D32C9DC01CD01684992F1F3357C74016A7E1C4925D96B4D46": {
+   "name": "BJCA Global Root CA2",
+   "owner": "BEIJING CERTIFICATE AUTHORITY Co., Ltd.",
+   "notAfter": "2044-12-12",
+   "mozilla": "included",
+   "tlsEnd": "2034-12-19",
+   "tlsEndBasis": "Mozilla's root lifecycle schedule, from the certificate's start"
+  },
+  "662D9472BD6377EEE1EB5ACBE4306B73AF05681963716E28C49F7F456EB3025D": {
+   "name": "SecureTrust CA",
+   "owner": "SSL.com",
+   "notAfter": "2029-12-31",
+   "mozilla": "removed",
+   "removedIn": "NSS 3.123"
+  },
+  "6645D5A90FC9FF5001D0F90540C209D6D53F1666F540DEB53BF12D8FC0204A14": {
+   "name": "GLOBALTRUST 2020",
+   "owner": "e-commerce monitoring GmbH",
+   "notAfter": "2040-06-10",
+   "mozilla": "removed",
+   "removedIn": "NSS 3.123"
+  },
+  "676F5DB3D8D0D3AD707AAA869FADEE0ECAC44A5D9AF7CD8DDAC3A35BE9AFE52B": {
+   "name": "EE Certification Centre Root CA",
+   "owner": "SK ID Solutions AS",
+   "notAfter": "2030-12-17",
+   "mozilla": "removed",
+   "removedIn": "NSS NSS 3.57"
+  },
+  "688D3F29500B4A8A18FBE85CBBCCAA45614F168102CC67E9CB4CB37A0F3528CC": {
+   "name": "ComSign Global Root CA",
+   "owner": "ComSign",
+   "notAfter": "2036-07-16",
+   "mozilla": "other"
+  },
+  "69B796C5D9A521195B838FBA0726F3447B1E1C39453DDDFFEE242389E3E4A425": {
+   "name": "Trustwave Global Certification Authority",
+   "owner": "SSL.com",
+   "notAfter": "2042-08-23",
+   "mozilla": "removed",
+   "removedIn": "NSS 3.123"
+  },
+  "6B0136D08BCC3B003D39E2979130FAF59813BF69FEF39DFA0F6693DA468D5CFF": {
+   "name": "Telia EC TLS Root CA v3",
+   "owner": "Telia Company",
+   "notAfter": "2048-05-23",
+   "mozilla": "included",
+   "tlsEnd": "2038-11-15",
+   "tlsEndBasis": "Mozilla's root lifecycle schedule, from the certificate's start"
+  },
+  "6C6DAE76368E4BFFD132EF023275C7E86A64BAD3BB69D8ED4EA01F46CC716FD6": {
+   "name": "CNNIC ROOT",
+   "owner": "China Internet Network Information Center (CNNIC)",
+   "notAfter": "2027-04-16",
+   "mozilla": "removed",
+   "removedIn": "NSS NSS 3.32"
+  },
+  "6CA3676B176E34DC6D4B3D352CAC6793C93A6B311646AC0173E050D00A43CCA2": {
+   "name": "Network Solutions Certificate Authority",
+   "owner": "Network Solutions",
+   "notAfter": "2029-12-31",
+   "mozilla": "removed",
+   "removedIn": "NSS NSS 3.86"
+  },
+  "6CB777C3B2653371134AB578E0FE2E60F116CF56208C884E6540D10BECBCB671": {
+   "name": "Go Daddy Class 2 Certification Authority",
+   "owner": "GoDaddy",
+   "notAfter": "2034-06-29",
+   "mozilla": "other"
+  },
+  "6F57044C314B999399031614C40A83B88D7A4CEDDE0817BCBDE9823A440BCBCA": {
+   "name": "Trustwave Global ECC P256 Certification Authority",
+   "owner": "SSL.com",
+   "notAfter": "2042-08-23",
+   "mozilla": "removed",
+   "removedIn": "NSS 3.123"
+  },
+  "749DDF544A3463109FC9C1FDC35BBCE267D3B12563FF0B5BC25225CFC0E84C46": {
+   "name": "SecureSign Root CA15",
+   "owner": "Cybertrust Japan / JCSI",
+   "notAfter": "2045-04-08",
+   "mozilla": "included",
+   "tlsEnd": "2035-04-08",
+   "tlsEndBasis": "Mozilla's root lifecycle schedule, from the certificate's start"
+  },
+  "74DD37ADB1EF8B09B65A71FF0400F29B86B24E2D38B1A84199EE878D635EBCED": {
+   "name": "IdenTrust Commercial Root TLS RSA CA 2",
+   "owner": "IdenTrust Services, LLC",
+   "notAfter": "2039-12-14",
+   "mozilla": "other"
+  },
+  "7521FA2485299C38CAD326A675563D4F9877F018941ABEC7E59AA8233EA25076": {
+   "name": "QuoVadis Root CA 1 G3",
+   "owner": "DigiCert",
+   "notAfter": "2042-01-12",
+   "mozilla": "other"
+  },
+  "75B917DBDFBE859F4E9BE41A26235727F59AA6DEBE65AAE116905F31739C68AF": {
+   "name": "Starfield Class 2 Certification Authority",
+   "owner": "GoDaddy",
+   "notAfter": "2034-06-29",
+   "mozilla": "other"
+  },
+  "76297959FB01D1831DD657ACCF26D39CA40E7F650275E3030D4C3AC67BADC69F": {
+   "name": "AffirmTrust Premium",
+   "owner": "Entrust",
+   "notAfter": "2040-12-31",
+   "mozilla": "removed",
+   "removedIn": "NSS 3.123"
+  },
+  "76C969C4BA3E3C6D056EB708CB6CCF1A1DB9AC3D437309B747B5297BABC31636": {
+   "name": "TrustCor ECA-1",
+   "owner": "TrustCor Systems",
+   "notAfter": "2029-12-31",
+   "mozilla": "removed",
+   "removedIn": "NSS NSS 3.94"
+  },
+  "76F7E51BE38890D281AC5F421E52CA1FC2385FBE91532E8009E1B44E3F50E454": {
+   "name": "S-TRUST Authentication and Encryption Root CA 2005:PN",
+   "owner": "Deutscher Sparkassen Verlag GmbH (S-TRUST, DSV-Gruppe)",
+   "notAfter": "2030-06-21",
+   "mozilla": "removed",
+   "removedIn": "NSS NSS 3.27"
+  },
+  "7787DB2349664D6D38541977225C6CA7429024291F2CAAD5BE9393D26300A04C": {
+   "name": "emSign ECC Root CA - C3",
+   "owner": "eMudhra Technologies Limited",
+   "notAfter": "2043-02-18",
+   "mozilla": "removed",
+   "removedIn": "NSS 3.131"
+  },
+  "78FBCE7C990E0AACCA35FD13D353EA5F20184CC5DC47011501DD06C6F7824100": {
+   "name": "Certinomis - Autorité Racine",
+   "owner": "Docaposte Certinomis SAS",
+   "notAfter": "2028-09-17",
+   "mozilla": "removed",
+   "removedIn": "NSS NSS 3.34"
+  },
+  "79F00B771733392BF56081EBDDDDE8F8878311B3074A409C1D0CC284D6F281BD": {
+   "name": "OpenTrust Root CA G1",
+   "owner": "DocuSign (OpenTrust/Keynectis)",
+   "notAfter": "2038-01-15",
+   "mozilla": "removed",
+   "removedIn": "NSS NSS 3.41"
+  },
+  "7AD0E4B0A5CAC28B664041F0AA9971043E8AEE198E18DCD98F70CBF31D6C4600": {
+   "name": "Certification Authority of WoSign",
+   "owner": "WoSign CA Limited",
+   "notAfter": "2039-08-08",
+   "mozilla": "removed",
+   "removedIn": "NSS NSS 3.34"
+  },
+  "7AFC854B656E7DF8E105EA76A50126BAA4E0BAE4C8C1100C4EB12F8CA84F9FA3": {
+   "name": "OISTE WISeKey Global Root GC CA",
+   "owner": "OISTE",
+   "notAfter": "2042-05-09",
+   "mozilla": "included",
+   "tlsEnd": "2032-05-09",
+   "tlsEndBasis": "Mozilla's root lifecycle schedule, from the certificate's start"
+  },
+  "7BF8645D89A2AFF505760FB7525AB46D323886739451ADDF4323D8D06768E031": {
+   "name": "A-Trust-Root-09",
+   "owner": "A-Trust",
+   "notAfter": "2036-07-14",
+   "mozilla": "other"
+  },
+  "7BFE75BC2F581D017F20CAF33D513EC107198A595B2C82AA1B89F0DAC5190782": {
+   "name": "Buypass Class 3 Root CA",
+   "owner": "Buypass",
+   "notAfter": "2040-10-26",
+   "mozilla": "removed",
+   "removedIn": "NSS 3.134"
+  },
+  "7CB0FB6286E97C06D8CBB857DA91B24173ABB2CACD0D5CBFFAE3CA8961F9A5B7": {
+   "name": "SECOM TLS RSA Root CA 2024",
+   "owner": "SECOM Trust Systems Co., Ltd.",
+   "notAfter": "2049-01-14",
+   "mozilla": "included",
+   "tlsEnd": "2039-01-31",
+   "tlsEndBasis": "Mozilla's root lifecycle schedule, from the certificate's start"
+  },
+  "7DB0C6863B891672A51E9D28B42610F1DB9F5651C8C87736B937536F8453F947": {
+   "name": "Global Chambersign Root - 2008",
+   "owner": "AC Camerfirma, S.A.",
+   "notAfter": "2038-07-31",
+   "mozilla": "removed",
+   "removedIn": "NSS NSS 3.94"
+  },
+  "7E17A7DEA5386D7B45DA4305B772E6473CFC27157DEE9D16E3CD15CC9F39DEF1": {
+   "name": "Entrust.net Certification Authority (2048)",
+   "owner": "Sectigo",
+   "notAfter": "2029-07-24",
+   "mozilla": "other"
+  },
+  "7E257AB0C68C666D3ED29D4971C3998B35130C2DA41D310CD9CB123D8AE16BD0": {
+   "name": "SSL.com TLS RSA Root CA 2022",
+   "owner": "SSL.com",
+   "notAfter": "2046-08-19",
+   "mozilla": "included",
+   "tlsEnd": "2037-08-25",
+   "tlsEndBasis": "Mozilla's root lifecycle schedule, from the certificate's start"
+  },
+  "7E424C7C6EB92B46962CAF9AE6B4CAADF17FB0728382CF701F7B6FBDEDB13FDC": {
+   "name": "SZAFIR ROOT CA2",
+   "owner": "Krajowa Izba Rozliczeniowa S.A. (KIR)",
+   "notAfter": "2035-10-19",
+   "mozilla": "included",
+   "tlsEnd": "2030-10-19",
+   "tlsEndBasis": "Mozilla's root lifecycle schedule, from the certificate's start"
+  },
+  "7FF020518ED3585257B86DE356AB4C0873AAC32AAC1FB74BA3B81BDF00EA593A": {
+   "name": "Certigna",
+   "owner": "Certigna",
+   "notAfter": "2027-06-29",
+   "mozilla": "other"
+  },
+  "7FFF8D1FC640B497272C6EB14954D0B5DB2ADA74ACCED5F6B5FEEEBF33AC7DCE": {
+   "name": "Starfield TLS Root CA - R1",
+   "owner": "GoDaddy",
+   "notAfter": "2040-08-23",
+   "mozilla": "other"
+  },
+  "8001F1CE077595B26968F85EFA9CB8E8F441CB527D024F4BE1500420B7466EB1": {
+   "name": "CommScope Public Trust RSA Root-02",
+   "owner": "ARRIS Technology, Inc.",
+   "notAfter": "2046-04-28",
+   "mozilla": "removed",
+   "removedIn": "NSS 3.118"
+  },
+  "803207093030E6DA4EAF69969EDD5A4F9B2A4685B497A283BC4AEEBCA2A04361": {
+   "name": "certSIGN ROOT CA",
+   "owner": "certSIGN",
+   "notAfter": "2031-07-04",
+   "mozilla": "removed",
+   "removedIn": "NSS 3.123"
+  },
+  "81C3A2E6D9FDE3371E33630D7F0AD73F3B2EAE0632F109BD176CCD613A5CB3A1": {
+   "name": "GLOBALTRUST (GLOBALTRUST Certification Service)",
+   "owner": "e-commerce monitoring GmbH",
+   "notAfter": "2036-09-18",
+   "mozilla": "other"
+  },
+  "8232582C732636F9D65260026991924E6C1B76FBE57BBC7A7FEF714008B67BB3": {
+   "name": "OATI WebCARES Root CA",
+   "owner": "Open Access Technology International, Inc. (OATI)",
+   "notAfter": "2038-06-03",
+   "mozilla": "other"
+  },
+  "849AD3279D9B805A288339468C417744AC1CE2758A6E283A446685384D5D6CD2": {
+   "name": "Chambers of Commerce Root - 2008",
+   "owner": "AC Camerfirma, S.A.",
+   "notAfter": "2038-07-31",
+   "mozilla": "removed",
+   "removedIn": "NSS NSS 3.94"
+  },
+  "850DAE90B3EA23357B0D4B82CAD84252C778CF731F738AAC9371F14AEB0DD0B6": {
+   "name": "vTrus Root CA",
+   "owner": "iTrusChina Co., Ltd.",
+   "notAfter": "2043-07-31",
+   "mozilla": "included",
+   "tlsEnd": "2033-07-31",
+   "tlsEndBasis": "Mozilla's root lifecycle schedule, from the certificate's start"
+  },
+  "85F383C36EC842E1605870B615F17294D22AC82339C8B58D919683788E25F84E": {
+   "name": "HiPKI Root CA - G1",
+   "owner": "Chunghwa Telecom",
+   "notAfter": "2037-12-31",
+   "mozilla": "included",
+   "tlsEnd": "2034-02-22",
+   "tlsEndBasis": "Mozilla's root lifecycle schedule, from the certificate's start"
+  },
+  "866456F052487489EE02750771E07C0F1422AC5AC30CCC3ADB9C1B4CCF34BB02": {
+   "name": "AffirmTrust Commercial",
+   "owner": "Entrust",
+   "notAfter": "2030-12-31",
+   "mozilla": "removed",
+   "removedIn": "NSS 3.123"
+  },
+  "8701F10D8E3753FAF8F7A6C97EF06026787116D15E97BA8F83C97C97EC431E80": {
+   "name": "StartCom Certification Authority G2",
+   "owner": "Start Commercial (StartCom) Ltd.",
+   "notAfter": "2039-12-31",
+   "mozilla": "removed",
+   "removedIn": "NSS NSS 3.34"
+  },
+  "8733B45ABC0458A8C549F543580C96AD198CA0ED99056511558685220D49BA8C": {
+   "name": "SSL.com EV Root Certification Authority ECC",
+   "owner": "SSL.com",
+   "notAfter": "2041-02-12",
+   "mozilla": "included",
+   "tlsEnd": "2031-02-12",
+   "tlsEndBasis": "Mozilla's root lifecycle schedule, from the certificate's start"
+  },
+  "89B8F1171882FB89B23E8779EAC21869AC06C62183619A22340AC14D8BE58EEB": {
+   "name": "IdenTrust Commercial Root CA 1",
+   "owner": "IdenTrust Services, LLC",
+   "notAfter": "2034-01-16",
+   "mozilla": "included",
+   "tlsEnd": "2029-04-15",
+   "tlsEndBasis": "Mozilla's root lifecycle schedule, from the certificate's start"
+  },
+  "8A5F099686E649C9930EF708D98E90BCB67C1D17EDAF1A7B9767D02453E08659": {
+   "name": "OISTE Server Root RSA G1",
+   "owner": "OISTE",
+   "notAfter": "2048-05-24",
+   "mozilla": "included",
+   "tlsEnd": "2038-05-31",
+   "tlsEndBasis": "Mozilla's root lifecycle schedule, from the certificate's start"
+  },
+  "8ADF99FED163C7809331E00788A9311612373EE392E3E43D59628B50139E7127": {
+   "name": "Hongkong Post Root CA 3",
+   "owner": "Government of Hong Kong (SAR), Hongkong Post, Certizen",
+   "notAfter": "2042-06-03",
+   "mozilla": "included",
+   "tlsEnd": "2032-06-03",
+   "tlsEndBasis": "Mozilla's root lifecycle schedule, from the certificate's start"
+  },
+  "8B09F71254C1FDE209B244249740AA7F5E2424608AAF726C6BB163B623052E3E": {
+   "name": "DigiCert Assured ID Root CA",
+   "owner": "DigiCert",
+   "notAfter": "2031-11-10",
+   "mozilla": "other"
+  },
+  "8BFD06212F8C3E97A3A265EDF7E472C63AFABEF2D681911CCA8E520F520C0558": {
+   "name": "QuoVadis TLS RSA 4096 Root G4",
+   "owner": "DigiCert",
+   "notAfter": "2048-03-09",
+   "mozilla": "other"
+  },
+  "8C55D9AA7525B97DC836B5BDE6B2B7B20844C9B4DC3329C7D4E344737B904846": {
+   "name": "CA 沃通根证书",
+   "owner": "WoSign CA Limited",
+   "notAfter": "2039-08-08",
+   "mozilla": "removed",
+   "removedIn": "NSS NSS 3.34"
+  },
+  "8C8E931D93001112A577F2D480BF7AB8DFC059270F40ECC732DEF71DDA29CCF1": {
+   "name": "QuoVadis TLS ECC P384 Root G4",
+   "owner": "DigiCert",
+   "notAfter": "2048-03-09",
+   "mozilla": "other"
+  },
+  "8F83F7135B6613E980BD82C690DC845F5F12557BEDB322373BB2097B439BB493": {
+   "name": "GeoTrust Universal CA 2",
+   "owner": "DigiCert",
+   "notAfter": "2029-03-04",
+   "mozilla": "removed",
+   "removedIn": "NSS NSS 3.60"
+  },
+  "90C0A9B034A12A489B9540B6436DCAE37333D0838ABD82CCB4C8C59BFA8DC7D0": {
+   "name": "Swisscom Root CA 2",
+   "owner": "Swisscom (Switzerland) Ltd",
+   "notAfter": "2031-06-25",
+   "mozilla": "removed",
+   "removedIn": "NSS NSS 3.46"
+  },
+  "932910001CD24A7F1F483CEFFF6D268CAAD9D93D7520575EFCE0057E1171505C": {
+   "name": "Amazon Root CA 2",
+   "owner": "Amazon Trust Services",
+   "notAfter": "2040-05-26",
+   "mozilla": "included",
+   "tlsEnd": "2030-05-26",
+   "tlsEndBasis": "Mozilla's root lifecycle schedule, from the certificate's start"
+  },
+  "93E4635F1277A2CCAB309F141517C773AF4355FCF2FDE8BCF4501943CC005E59": {
+   "name": "TrustCor RootCert CA-2",
+   "owner": "TrustCor Systems",
+   "notAfter": "2034-12-31",
+   "mozilla": "removed",
+   "removedIn": "NSS NSS 3.94"
+  },
+  "9482B52A4941FE8EF65F8DB226F12A46727FFE746A69AB119C856209DEE6C9CC": {
+   "name": "OISTE Server Root ECC G1",
+   "owner": "OISTE",
+   "notAfter": "2048-05-24",
+   "mozilla": "included",
+   "tlsEnd": "2038-05-31",
+   "tlsEndBasis": "Mozilla's root lifecycle schedule, from the certificate's start"
+  },
+  "94F86C4762A2C7D2CF6AD965A0D0EB43A19590F1C5E521AEE47F3E916F0C4FA4": {
+   "name": "Visa TLS Root CA",
+   "owner": "Visa",
+   "notAfter": "2034-03-06",
+   "mozilla": "other"
+  },
+  "950DEC7BFD7A844D537E9F18E8B5CB162A7286BF8260F63C2C9FA443CA7E6118": {
+   "name": "Autoridade Certificadora Raiz Brasileira v10",
+   "owner": "Government of Brazil, Instituto Nacional de Tecnologia da Informação (ITI)",
+   "notAfter": "2032-07-01",
+   "mozilla": "other"
+  },
+  "95CFF1062FF431C179C0D5BF1D2E09A9C551EA17CC85960CE8D13F57485191B2": {
+   "name": "VeriSign Universal Root Certification Authority",
+   "owner": "DigiCert",
+   "notAfter": "2037-12-01",
+   "mozilla": "removed",
+   "removedIn": "NSS NSS 3.63"
+  },
+  "96018C01276E7AB9236A6409175A7FB894B397580F0E86235D795818BFEC6C88": {
+   "name": "COMODO ECC Certification Authority",
+   "owner": "Sectigo",
+   "notAfter": "2038-01-18",
+   "mozilla": "included",
+   "tlsEnd": "2027-04-15",
+   "tlsEndBasis": "Mozilla's root lifecycle removal list"
+  },
+  "961F12D77D4812E6F76FCC1E57681EBF94A6416F4B43699DCA0D91B7B7037DE6": {
+   "name": "IdenTrust Public Sector Root CA 1",
+   "owner": "IdenTrust Services, LLC",
+   "notAfter": "2034-01-16",
+   "mozilla": "included",
+   "tlsEnd": "2029-04-15",
+   "tlsEndBasis": "Mozilla's root lifecycle schedule, from the certificate's start"
+  },
+  "964250683C5A13817E6256CE8CB4058D147934F23C81A4B4446E2B4E01807CB1": {
+   "name": "CA Disig TLS Root R3",
+   "owner": "Disig, a.s.",
+   "notAfter": "2040-09-14",
+   "mozilla": "other"
+  },
+  "98AD944FA2A5BB2DDDB76050690D9ACFFA4AF0A9684FAB3C1ACC3E5E9CE58425": {
+   "name": "emSign ECC Root CA - G3",
+   "owner": "eMudhra Technologies Limited",
+   "notAfter": "2043-02-18",
+   "mozilla": "removed",
+   "removedIn": "NSS 3.132"
+  },
+  "98AE48A383375806D68F18EA03F874BF7D3558F103833A0ADC0A196E6E9A3BA1": {
+   "name": "SecureSign Root CA14",
+   "owner": "Cybertrust Japan / JCSI",
+   "notAfter": "2045-04-08",
+   "mozilla": "included",
+   "tlsEnd": "2035-04-08",
+   "tlsEndBasis": "Mozilla's root lifecycle schedule, from the certificate's start"
+  },
+  "9995A1B0AD7AC1C1D9B2905939B8F4D6295762D71D5349B82F4AAF520F4CB3E5": {
+   "name": "DigiCert Assured ID Root G2",
+   "owner": "DigiCert",
+   "notAfter": "2038-01-15",
+   "mozilla": "included",
+   "tlsEnd": "2029-04-15",
+   "tlsEndBasis": "Mozilla's root lifecycle schedule, from the certificate's start"
+  },
+  "99997F529F3618B4AF9C33CAFFD9282ED7E22CD45379E3C828EDAC4D04C169ED": {
+   "name": "Certum Trusted Network CA",
+   "owner": "Asseco Data Systems S.A.",
+   "notAfter": "2029-12-31",
+   "mozilla": "included",
+   "tlsEnd": "2027-04-15",
+   "tlsEndBasis": "Mozilla's root lifecycle removal list"
+  },
+  "99C0B11A1CAAB0880079E929C0AE65A135624FA93D3FFAC24117DEAF338C8A40": {
+   "name": "SSL.com EV Root Certification Authority RSA R2",
+   "owner": "SSL.com",
+   "notAfter": "2042-05-30",
+   "mozilla": "included",
+   "tlsEnd": "2032-05-31",
+   "tlsEndBasis": "Mozilla's root lifecycle schedule, from the certificate's start"
+  },
+  "99D5D46631FE07C70451AFF54AD78F56A2FA84FED847B237F8D81F845FA88D20": {
+   "name": "Amazon Root CA 1",
+   "owner": "Amazon Trust Services",
+   "notAfter": "2038-01-17",
+   "mozilla": "included",
+   "tlsEnd": "2030-05-26",
+   "tlsEndBasis": "Mozilla's root lifecycle schedule, from the certificate's start"
+  },
+  "9B398EA3399ECAF6B07C94D70EC5C3DB42F26B7D95A6800ABBA00D5D05F0EC1A": {
+   "name": "America Online Root Certification Authority 2",
+   "owner": "AOL",
+   "notAfter": "2037-09-29",
+   "mozilla": "removed",
+   "removedIn": "NSS NSS 3.17.3"
+  },
+  "9C0ED7F52889536995D99A6538FEF3368154E341EFB7B05F5B39FFA63860BFEF": {
+   "name": "DigiCert TLS ECC P384 Root G5",
+   "owner": "DigiCert",
+   "notAfter": "2046-01-14",
+   "mozilla": "included",
+   "tlsEnd": "2036-01-15",
+   "tlsEndBasis": "Mozilla's root lifecycle schedule, from the certificate's start"
+  },
+  "9C20480700BC0386300B15951395C04DD64709F54EDA5CD0488FA2CF2AF8CDAE": {
+   "name": "ComSign CA",
+   "owner": "ComSign",
+   "notAfter": "2029-03-19",
+   "mozilla": "removed",
+   "removedIn": "NSS NSS 3.39"
+  },
+  "9CDCC89B2E898E537BB02FFB25A47FCD52D3BD37601B7D2124D2B8948651A707": {
+   "name": "XRamp Global Certification Authority",
+   "owner": "SSL.com",
+   "notAfter": "2035-01-01",
+   "mozilla": "removed",
+   "removedIn": "NSS 3.123"
+  },
+  "9DB8EB72C13E9B4F2DEF19AFEE16C49C39B57FA0A490868F8F1CC02C6D095A2F": {
+   "name": "AC RAIZ FNMT-RCM SERVIDORES SEGUROS",
+   "owner": "Government of Spain, Fábrica Nacional de Moneda y Timbre (FNMT)",
+   "notAfter": "2043-12-20",
+   "mozilla": "included",
+   "tlsEnd": "2033-12-20",
+   "tlsEndBasis": "Mozilla's root lifecycle schedule, from the certificate's start"
+  },
+  "9E1DF5CA54D3B67F982329387843DFEB63F0CEA067510D04879123AA9814BE87": {
+   "name": "Microsoft ECC Root Certificate Authority 2017",
+   "owner": "Microsoft Corporation",
+   "notAfter": "2042-07-18",
+   "mozilla": "included",
+   "tlsEnd": "2034-12-18",
+   "tlsEndBasis": "Mozilla's root lifecycle schedule, from the certificate's start"
+  },
+  "9E492D60F68B82D42E8003C2387932E7B1180EF867B135BA4C0E7AAC15B5EC7D": {
+   "name": "VeriSign Class 3 Public Primary Certification Authority - G4",
+   "owner": "DigiCert",
+   "notAfter": "2038-01-18",
+   "mozilla": "removed",
+   "removedIn": "NSS NSS 3.60"
+  },
+  "9EF903D5FDE64543B76CBAEB0B6E53CF26ADDBE40FAAB0254D8BB71C68539BDB": {
+   "name": "IdenTrust Commercial Root TLS ECC CA 2",
+   "owner": "IdenTrust Services, LLC",
+   "notAfter": "2039-04-11",
+   "mozilla": "other"
+  },
+  "9F355C654B91AAAD690EC0FF5C06C2827F65B1D4DCBD17E1FC864568A274F3F8": {
+   "name": "VeriSign Class 2 Public Primary Certification Authority - G3",
+   "owner": "DigiCert",
+   "notAfter": "2036-07-16",
+   "mozilla": "removed",
+   "removedIn": "NSS NSS 3.94"
+  },
+  "A073D36CA9EBA1345C9D7FA2780755CDE195186DAA6C99B01CAD94DB2BF236E8": {
+   "name": "GeoTrust Primary Certification Authority - G2",
+   "owner": "DigiCert",
+   "notAfter": "2038-01-18",
+   "mozilla": "removed",
+   "removedIn": "NSS NSS 3.63"
+  },
+  "A0A51554F6F956CD4AFDD3B41E968828155DF6088EDC61EE90515BB651765030": {
+   "name": "certSIGN ROOT CA G2",
+   "owner": "certSIGN",
+   "notAfter": "2042-02-06",
+   "mozilla": "included",
+   "tlsEnd": "2032-02-06",
+   "tlsEndBasis": "Mozilla's root lifecycle schedule, from the certificate's start"
+  },
+  "A143FB70724E95B9E4AECDD191EA092EFAF7DB311D1BA836D9FB21E4D0FCA518": {
+   "name": "Telekom Security TLS RSA Root 2023",
+   "owner": "Deutsche Telekom Security GmbH",
+   "notAfter": "2048-03-27",
+   "mozilla": "included",
+   "tlsEnd": "2038-03-28",
+   "tlsEndBasis": "Mozilla's root lifecycle schedule, from the certificate's start"
+  },
+  "A2E476CF81D072DAA490850C466CD44A66F994CA38AEAC731A2D8F8385E9D090": {
+   "name": "Izenpe.com",
+   "owner": "Izenpe S.A.",
+   "notAfter": "2037-12-13",
+   "mozilla": "included",
+   "tlsEnd": "2026-04-15",
+   "tlsEndBasis": "Mozilla's distrust date"
+  },
+  "A375D830815CBA5D8DA3B4B1564FBBECB879BD40EE44AAE341CD314A0F42B373": {
+   "name": "GeoTrust Universal CA",
+   "owner": "DigiCert",
+   "notAfter": "2029-03-04",
+   "mozilla": "removed",
+   "removedIn": "NSS NSS 3.60"
+  },
+  "A52E04D4E56BD47932C3C0EEB1A011AC8578475A35D78A2AE0D9DD955F98DEB6": {
+   "name": "SECOM TLS ECC Root CA 2024",
+   "owner": "SECOM Trust Systems Co., Ltd.",
+   "notAfter": "2049-01-14",
+   "mozilla": "included",
+   "tlsEnd": "2039-01-31",
+   "tlsEndBasis": "Mozilla's root lifecycle schedule, from the certificate's start"
+  },
+  "A64AEFD1343767459314DFB5FA4B1F97B382C07EEB2D55C4194F91E127672520": {
+   "name": "GlobalSign (GlobalSign ECC Root CA - R5)",
+   "owner": "GlobalSign nv-sa",
+   "notAfter": "2038-01-19",
+   "mozilla": "included",
+   "tlsEnd": "2029-04-15",
+   "tlsEndBasis": "Mozilla's root lifecycle schedule, from the certificate's start"
+  },
+  "A67DFA3384ED2EBDB007AD5E6A9E9AD0CC730E5EF003ACB9D2BF6A8FDC0B62CA": {
+   "name": "Hellenic Academic and Research Institutions ECC RootCA 2015",
+   "owner": "HARICA",
+   "notAfter": "2040-06-30",
+   "mozilla": "included",
+   "tlsEnd": "2030-07-07",
+   "tlsEndBasis": "Mozilla's root lifecycle schedule, from the certificate's start"
+  },
+  "A74BDB0288786EBF26B48F2F84BE6D3152CEF74210F20E33CA685FEC25716020": {
+   "name": "Telia RSA TLS Root CA v3",
+   "owner": "Telia Company",
+   "notAfter": "2048-05-23",
+   "mozilla": "included",
+   "tlsEnd": "2038-11-15",
+   "tlsEndBasis": "Mozilla's root lifecycle schedule, from the certificate's start"
+  },
+  "AC9B981C90706778A6545B76FDCF9D3E54E421C72133EA24EBFE4AF1D388CE67": {
+   "name": "SI-TRUST Root",
+   "owner": "SI-TRUST",
+   "notAfter": "2037-12-25",
+   "mozilla": "other"
+  },
+  "ACFC9A26907167C54724AEC55BEF48A122E021EBA22DB83D9B65DD41EBBED1F8": {
+   "name": "TWCA Global Root CA",
+   "owner": "Taiwan-CA Inc. (TWCA)",
+   "notAfter": "2030-12-31",
+   "mozilla": "included",
+   "tlsEnd": "2029-04-15",
+   "tlsEndBasis": "Mozilla's root lifecycle schedule, from the certificate's start"
+  },
+  "B043D1B4FD46F2B87E32308BB707CC70B2AEEC7D72D079AFE545BCA05D03CBBF": {
+   "name": "Certum Trusted Network CA 2",
+   "owner": "Asseco Data Systems S.A.",
+   "notAfter": "2046-10-06",
+   "mozilla": "included",
+   "tlsEnd": "2028-04-15",
+   "tlsEndBasis": "Mozilla's root lifecycle schedule, from the certificate's start"
+  },
+  "B044B41DE60F72B1572F112F72E220DA0BAC5A23E2D2814771A8040597379EA5": {
+   "name": "TrustAsia Global Root CA G4",
+   "owner": "TrustAsia Technologies, Inc.",
+   "notAfter": "2046-05-19",
+   "mozilla": "included",
+   "tlsEnd": "2036-05-20",
+   "tlsEndBasis": "Mozilla's root lifecycle schedule, from the certificate's start"
+  },
+  "B0F48DF81B17B0FCE770490F0FA4475117464B5F27CAEEA4F0260906365563B1": {
+   "name": "VRK Gov. Root CA - G2",
+   "owner": "Government of Finland, Population Register Centre’s (Väestörekisterikeskus, VRK)",
+   "notAfter": "2038-12-13",
+   "mozilla": "other"
+  },
+  "B1721C8B2922E72D76264C95C12A5DD9E1D1049E0DB6850178EDF8221C1E4D34": {
+   "name": "E-Tugra Global Root CA ECC v3",
+   "owner": "E-Tugra",
+   "notAfter": "2045-03-12",
+   "mozilla": "removed",
+   "removedIn": "NSS NSS 3.92"
+  },
+  "B2070FFAC9FF38611868D49E935FEDAEE513B7962568F3DE01EAD05E0A0D3027": {
+   "name": "NAVER Global Root Certification Authority",
+   "owner": "NAVER Cloud Trust Services",
+   "notAfter": "2037-08-18",
+   "mozilla": "included",
+   "tlsEnd": "2032-08-18",
+   "tlsEndBasis": "Mozilla's root lifecycle schedule, from the certificate's start"
+  },
+  "B32FB909B48695D36404615614E049F89C9E1F4C9E87459A3BF6B07E9C757821": {
+   "name": "S-TRUST Universal Root CA",
+   "owner": "Deutscher Sparkassen Verlag GmbH (S-TRUST, DSV-Gruppe)",
+   "notAfter": "2038-10-21",
+   "mozilla": "removed",
+   "removedIn": "NSS NSS 3.37"
+  },
+  "B3F9307EC786903990EE6E25E7E91F813BC452DA51BE1361B20A1172E7AD9C05": {
+   "name": "SwissSign RSA TLS Root CA 2022 - 1",
+   "owner": "SwissSign AG",
+   "notAfter": "2047-06-08",
+   "mozilla": "included",
+   "tlsEnd": "2037-06-08",
+   "tlsEndBasis": "Mozilla's root lifecycle schedule, from the certificate's start"
+  },
+  "B42A394214C81E41F0B38102B01511D9FCAAAAB1FB32678C4944CE8E31837DB6": {
+   "name": "USERTrust RSA Certification Authority",
+   "owner": "Sectigo",
+   "notAfter": "2038-01-18",
+   "mozilla": "included",
+   "tlsEnd": "2027-04-15",
+   "tlsEndBasis": "Mozilla's root lifecycle removal list"
+  },
+  "B464E5EE82EDC92FDDC143E996B722C9D499F1EBABFBC0F250CE6D2DF9B139A6": {
+   "name": "CommScope Public Trust ECC Root-02",
+   "owner": "ARRIS Technology, Inc.",
+   "notAfter": "2046-04-28",
+   "mozilla": "removed",
+   "removedIn": "NSS 3.118"
+  },
+  "B5DAFFA4766010AC1693044AFF780C954BC71DBE5ABB16E3ADA0DCC6C7FE550F": {
+   "name": "Autoridad de Certificacion Firmaprofesional CIF A62634068",
+   "owner": "Autoridad de Certificacion Firmaprofesional",
+   "notAfter": "2036-05-05",
+   "mozilla": "included",
+   "tlsEnd": "2026-08-06",
+   "tlsEndBasis": "Mozilla's distrust date"
+  },
+  "B973072EC5F4AB3CF1C541D3B3B4E82A5CC1859888E641171C5CDB9457367352": {
+   "name": "OATI webCARES Server Root CA",
+   "owner": "Open Access Technology International, Inc. (OATI)",
+   "notAfter": "2045-12-08",
+   "mozilla": "other"
+  },
+  "B992334E632E7344D71733FE045C8C5BA9779968E1A6137619D88C85C305FDE1": {
+   "name": "CommScope Public Trust RSA Root-01",
+   "owner": "ARRIS Technology, Inc.",
+   "notAfter": "2046-04-28",
+   "mozilla": "removed",
+   "removedIn": "NSS 3.118"
+  },
+  "BC2FD9EA61581CB22BB859690D61430E7D222D1119E8C41649B9B1D556D439A4": {
+   "name": "Chambers of Commerce Root",
+   "owner": "AC Camerfirma, S.A.",
+   "notAfter": "2037-09-30",
+   "mozilla": "removed",
+   "removedIn": "NSS NSS 3.92"
+  },
+  "BD324D052D88E15121ED71A6F9DA9221A985C13144E214DC7D89B54E4721CE65": {
+   "name": "Certinomis - Root CA",
+   "owner": "Docaposte Certinomis SAS",
+   "notAfter": "2033-10-21",
+   "mozilla": "removed",
+   "removedIn": "NSS NSS 3.45"
+  },
+  "BD4673B81A34DDAF33BD8B31AECBBC59F08E3D238B0738F4F4F2468D81AADDD8": {
+   "name": "USERTrust ECC Certification Authority",
+   "owner": "Sectigo",
+   "notAfter": "2038-01-18",
+   "mozilla": "included",
+   "tlsEnd": "2027-04-15",
+   "tlsEndBasis": "Mozilla's root lifecycle removal list"
+  },
+  "BD488A94F09E6F46DEADC161D664E57FA2F797CF6AFCBF7856DFE7B08B3B3473": {
+   "name": "Secure Global CA",
+   "owner": "SSL.com",
+   "notAfter": "2029-12-31",
+   "mozilla": "removed",
+   "removedIn": "NSS 3.123"
+  },
+  "BDBEA7961CFBF8E59A1FC796A2175118239CB80A0B0BC5F6E91FCB618771E00B": {
+   "name": "Actalis TLS Server RSA Root CA 2025",
+   "owner": "Actalis",
+   "notAfter": "2050-02-22",
+   "mozilla": "other"
+  },
+  "BEEC1BF0F110389C66180109093420DBF5FF3F2B63E0106E3A3344D5972849D0": {
+   "name": "Certum TLS ECC Root CA",
+   "owner": "Asseco Data Systems S.A.",
+   "notAfter": "2048-01-26",
+   "mozilla": "other"
+  },
+  "C28B8431BD553FB8DC490C24F6519A903D6CC35D3A2D8AF16A41D0A83A9F67B6": {
+   "name": "CA WoSign ECC Root",
+   "owner": "WoSign CA Limited",
+   "notAfter": "2044-11-08",
+   "mozilla": "removed",
+   "removedIn": "NSS NSS 3.34"
+  },
+  "C41BCDB9D7B1620DFC9DF027BB27A6521C42002CCBED199DF6EDD2E8EF153C34": {
+   "name": "Class 1 Public Primary Certification Authority",
+   "owner": "DigiCert",
+   "notAfter": "2028-08-02",
+   "mozilla": "removed",
+   "removedIn": "NSS NSS 3.27"
+  },
+  "C4628CA1B3C6BA6A9B2F063BD0557A37319AAAFA1B4B1DEBCE68A5678807E28E": {
+   "name": "FIRMAPROFESIONAL CA ROOT-A WEB",
+   "owner": "Autoridad de Certificacion Firmaprofesional",
+   "notAfter": "2047-03-31",
+   "mozilla": "removed",
+   "removedIn": "NSS 3.123"
+  },
+  "C4A1694AC88DCE41BA7FAD2A77E24878DA74214424467A18582C224E1C006119": {
+   "name": "Halcom Root Certificate Authority",
+   "owner": "HALCOM d.d.",
+   "notAfter": "2036-06-10",
+   "mozilla": "other"
+  },
+  "C712362BB421FC4AC06A25541881BBAB0F40C900916D69C5ABE8214451875CA5": {
+   "name": "Certification Authority of WoSign G2",
+   "owner": "WoSign CA Limited",
+   "notAfter": "2044-11-08",
+   "mozilla": "removed",
+   "removedIn": "NSS NSS 3.34"
+  },
+  "C7409B514E0E5C75D667813CFF982EE939A2BB216E00C5BA89374A9DB31F7E95": {
+   "name": "e-Szigno TLS Root CA 2023",
+   "owner": "Microsec Ltd.",
+   "notAfter": "2038-07-17",
+   "mozilla": "included",
+   "tlsEnd": "2038-07-17",
+   "tlsEndBasis": "Mozilla's root lifecycle schedule, from the certificate's start"
+  },
+  "C7D28C3E8B0372DD9E2683AF181AEA18E1EA973D5A0771FEABCD6DC1CAA9AD67": {
+   "name": "ANF Secure Server Root CA",
+   "owner": "Autoridad de Certificación (ANF AC)",
+   "notAfter": "2039-08-30",
+   "mozilla": "included",
+   "tlsEnd": "2034-09-04",
+   "tlsEndBasis": "Mozilla's root lifecycle schedule, from the certificate's start"
+  },
+  "C9B81D09BD1E2C0B56D7199B112DA2B9A4A59DE2D0868B7DE7118E04FB931985": {
+   "name": "Amazon Root CA 4",
+   "owner": "Amazon Trust Services",
+   "notAfter": "2040-05-26",
+   "mozilla": "included",
+   "tlsEnd": "2030-05-26",
+   "tlsEndBasis": "Mozilla's root lifecycle schedule, from the certificate's start"
+  },
+  "CADE6C91BD5484A703610123F3FD944E860AAAC3774940A92E1EE58A2339845A": {
+   "name": "e-Szigno Root CA 2017",
+   "owner": "Microsec Ltd.",
+   "notAfter": "2042-08-22",
+   "mozilla": "included",
+   "tlsEnd": "2032-08-22",
+   "tlsEndBasis": "Mozilla's root lifecycle schedule, from the certificate's start"
+  },
+  "CBE7775A6CBE4CF278AC73C19D89483BAA0B7AA5ABA1C413BA1F6B1159B2350B": {
+   "name": "CAEDICOM Root",
+   "owner": "EDICOM",
+   "notAfter": "2034-05-21",
+   "mozilla": "other"
+  },
+  "CCB6CDFECF7DE18D1BD25E88950D436C85195A9176507BBF69883865BDA5360B": {
+   "name": "emSign Root CA - C1",
+   "owner": "eMudhra Technologies Limited",
+   "notAfter": "2043-02-18",
+   "mozilla": "removed",
+   "removedIn": "NSS 3.131"
+  },
+  "CCD47D1E44A99DEECA1220B20489D15B07A90FEABFEA148BD807175AB9E66C54": {
+   "name": "America Online Root Certification Authority 1",
+   "owner": "AOL",
+   "notAfter": "2037-11-19",
+   "mozilla": "removed",
+   "removedIn": "NSS NSS 3.17.3"
+  },
+  "CE63AAADB196370A0323AF847C40E4909CE53F7793180D4893AC3EAEFF3C7972": {
+   "name": "VeriSign Class 1 Public Primary Certification Authority - G3",
+   "owner": "DigiCert",
+   "notAfter": "2036-07-16",
+   "mozilla": "removed",
+   "removedIn": "NSS NSS 3.94"
+  },
+  "D1501708073EDE2FC6A6D99B04BF969F848C5CA938A364392153F348C03EFE09": {
+   "name": "Certum TLS RSA Root CA",
+   "owner": "Asseco Data Systems S.A.",
+   "notAfter": "2048-01-26",
+   "mozilla": "other"
+  },
+  "D28ECE720292F9E756C0FF66730ED98496ECE7F2FF408836E8F2899ADADE2B10": {
+   "name": "SSL.com Root Certification Authority RSA",
+   "owner": "SSL.com",
+   "notAfter": "2041-02-12",
+   "mozilla": "included",
+   "tlsEnd": "2031-02-12",
+   "tlsEndBasis": "Mozilla's root lifecycle schedule, from the certificate's start"
+  },
+  "D2DA358B45CB06F0870E9763F67307A5449D77C775D731F858C22495C9C9A6FB": {
+   "name": "D-TRUST EV Root CA 1 2020",
+   "owner": "D-Trust",
+   "notAfter": "2035-02-11",
+   "mozilla": "included",
+   "tlsEnd": "2035-02-11",
+   "tlsEndBasis": "Mozilla's root lifecycle schedule, from the certificate's start"
+  },
+  "D4AC680A231DDF0ED15416C3CCA32E028C0CBD02512B12D9F6E4DE583939BC56": {
+   "name": "Symantec Class 1 Public Primary Certification Authority - G6",
+   "owner": "DigiCert",
+   "notAfter": "2037-12-01",
+   "mozilla": "removed",
+   "removedIn": "NSS NSS 3.94"
+  },
+  "D619C138A5452CF1B46D565FC37116923B5FFA8495FEF580A9910609A1F2D374": {
+   "name": "QuoVadis Root CA 2 G3",
+   "owner": "DigiCert",
+   "notAfter": "2042-01-12",
+   "mozilla": "included",
+   "tlsEnd": "2029-04-15",
+   "tlsEndBasis": "Mozilla's root lifecycle schedule, from the certificate's start"
+  },
+  "D7FD0D7D59D749AC0D02DF16342ACB971FE9B44EBB2DA3F4501E5066D6F2CEB1": {
+   "name": "Australian Defence Public Root CA",
+   "owner": "Department of Defence Australia",
+   "notAfter": "2036-11-28",
+   "mozilla": "other"
+  },
+  "D8217508C8209158A4F8A94E9BF0C22F92D8D92A9A692868AF7E949293754794": {
+   "name": "DigiCert Assured ID Root G3",
+   "owner": "DigiCert",
+   "notAfter": "2038-01-15",
+   "mozilla": "included",
+   "tlsEnd": "2029-04-15",
+   "tlsEndBasis": "Mozilla's root lifecycle schedule, from the certificate's start"
+  },
+  "DA43F86604EB9619893C744D6AFBC37A7A57A0FBA3841E8D95488F5C798B150A": {
+   "name": "ISRG Root X1",
+   "owner": "Internet Security Research Group",
+   "notAfter": "2035-06-04",
+   "mozilla": "included",
+   "tlsEnd": "2030-06-04",
+   "tlsEndBasis": "Mozilla's root lifecycle schedule, from the certificate's start"
+  },
+  "DA8BF275BF433360CAB959340EF5E8DA9C20C66A9C578C187F56952804407321": {
+   "name": "OISTE WISeKey Global Root GB CA",
+   "owner": "OISTE",
+   "notAfter": "2039-12-01",
+   "mozilla": "included",
+   "tlsEnd": "2029-12-01",
+   "tlsEndBasis": "Mozilla's root lifecycle schedule, from the certificate's start"
+  },
+  "DB543387A4A57000B416A70EAC11CB4620529F585C3C832B7E5EF7624A4B4692": {
+   "name": "emSign Root TLS CA - G1",
+   "owner": "eMudhra Technologies Limited",
+   "notAfter": "2049-02-07",
+   "mozilla": "other"
+  },
+  "DBAEE5018161205A34C28F9482A9C1D9775D83D161CDE803E3AB3684D8FE1F1C": {
+   "name": "EC-ACC (Serveis Publics de Certificacio)",
+   "owner": "Consorci Administració Oberta de Catalunya (Consorci AOC, CATCert)",
+   "notAfter": "2031-01-07",
+   "mozilla": "removed",
+   "removedIn": "NSS NSS 3.86"
+  },
+  "DC3155F3F25CC4EAF8D8E8DACBD3E1CC224E00D4CCB304DE9EF8BA3595AE7183": {
+   "name": "Security Communication RootCA2",
+   "owner": "SECOM Trust Systems Co., Ltd.",
+   "notAfter": "2029-05-29",
+   "mozilla": "included",
+   "tlsEnd": "2027-04-15",
+   "tlsEndBasis": "Mozilla's root lifecycle removal list"
+  },
+  "DC7F3962BFE788CF180BD8A674A9189291C4BD831D4E2E2C1AC4A26328CB881F": {
+   "name": "D-TRUST BR Root CA 2 2023",
+   "owner": "D-Trust",
+   "notAfter": "2038-05-09",
+   "mozilla": "included",
+   "tlsEnd": "2038-05-09",
+   "tlsEndBasis": "Mozilla's root lifecycle schedule, from the certificate's start"
+  },
+  "DE325682B4227005809990E17855DCCEDDAFFDD190D7CAA1FDF50D71ED06C006": {
+   "name": "A-Trust-Root-07",
+   "owner": "A-Trust",
+   "notAfter": "2036-11-19",
+   "mozilla": "other"
+  },
+  "DE72DFEEECFF3953107950AE5BAE57A94C0FC4976DD9F27E783CFAFB1F252479": {
+   "name": "D-TRUST BR Root CA 1 2020",
+   "owner": "D-Trust",
+   "notAfter": "2035-02-11",
+   "mozilla": "included",
+   "tlsEnd": "2035-02-11",
+   "tlsEndBasis": "Mozilla's root lifecycle schedule, from the certificate's start"
+  },
+  "DEDA493B5665233D7492C3E33C8AF7563DA8F85D0668AAE90F37C8E171F0FD24": {
+   "name": "emSign Root TLS CA - G3",
+   "owner": "eMudhra Technologies Limited",
+   "notAfter": "2049-02-07",
+   "mozilla": "other"
+  },
+  "E07BFE1694F0A907FDAC5EB2E80B59839C9CCC15DB8EF356412837C0564A0466": {
+   "name": "PostSignum Root QCA 4",
+   "owner": "PostSignum",
+   "notAfter": "2038-07-26",
+   "mozilla": "other"
+  },
+  "E0B828D4E69C96135B65EECDDB42A999584EE0D06131F4048B6ED4EBBE723B3F": {
+   "name": "TC TrustCenter Universal CA III",
+   "owner": "DigiCert",
+   "notAfter": "2029-12-31",
+   "mozilla": "removed",
+   "removedIn": "NSS NSS 3.21"
+  },
+  "E11C7F6B3B396261B347D5BD64B823BD0363D1A40C3F0D471A988143ACFC1CF3": {
+   "name": "SwissSign Platinum CA - G2",
+   "owner": "SwissSign AG",
+   "notAfter": "2036-10-25",
+   "mozilla": "removed",
+   "removedIn": "NSS NSS 3.86"
+  },
+  "E2B4232FD24F4066F48DE6111067236E984B0074806920E16EC10EE8A5761863": {
+   "name": "TunTrust Root CA",
+   "owner": "Agence Nationale de Certification Electronique",
+   "notAfter": "2044-04-26",
+   "mozilla": "included",
+   "tlsEnd": "2034-04-26",
+   "tlsEndBasis": "Mozilla's root lifecycle schedule, from the certificate's start"
+  },
+  "E2D61F4A55EA263BB9B6FD98A2625439E581FD543179ADE55F0A6F681786A5DF": {
+   "name": "GlobalSign Root CA",
+   "owner": "GlobalSign nv-sa",
+   "notAfter": "2028-01-28",
+   "mozilla": "other"
+  },
+  "E2E8152D410222B977B992B69249C7621D3A75C7376179FB4E284E3CA9DEB7C6": {
+   "name": "VeriSign Class 4 Public Primary Certification Authority - G3",
+   "owner": "DigiCert",
+   "notAfter": "2036-07-16",
+   "mozilla": "removed",
+   "removedIn": "NSS NSS 3.21"
+  },
+  "E3A02DD6922883C21CC810B412523E4DA4A26431F9204A090201312120312851": {
+   "name": "DigiCert Global Root CA",
+   "owner": "DigiCert",
+   "notAfter": "2031-11-10",
+   "mozilla": "other"
+  },
+  "E55B359CC1370DBBFEE0017590B6E4CBCC41E9C313D0DA7EF29CC0C5CBBCC9F3": {
+   "name": "QuoVadis Root CA 3",
+   "owner": "DigiCert",
+   "notAfter": "2031-11-24",
+   "mozilla": "other"
+  },
+  "E5FBD7FD8C8E01839176ADA371DFD0C230B0D01702ACE41DF249C72D246C3DA8": {
+   "name": "TrustAsia TLS ECC Root CA",
+   "owner": "TrustAsia Technologies, Inc.",
+   "notAfter": "2044-05-15",
+   "mozilla": "included",
+   "tlsEnd": "2039-05-15",
+   "tlsEndBasis": "Mozilla's root lifecycle schedule, from the certificate's start"
+  },
+  "E731FFA2EA21898127E28168AA385801B282DCC1C3210195E1355ECC5B88C4E1": {
+   "name": "DigiCert RSA4096 Root G5",
+   "owner": "DigiCert",
+   "notAfter": "2046-01-14",
+   "mozilla": "other"
+  },
+  "E743C765647F20C06230E588ED9EB36418C32A718C5A45258AB53C83F0E4F400": {
+   "name": "OpenTrust Root CA G3",
+   "owner": "DocuSign (OpenTrust/Keynectis)",
+   "notAfter": "2038-01-15",
+   "mozilla": "removed",
+   "removedIn": "NSS NSS 3.41"
+  },
+  "E7BE5BAB85BD4AF554B3C28287CEF885C92126334C0FFC85E6607461B815F162": {
+   "name": "GlobalSign (GlobalSign ECC Root CA - R4)",
+   "owner": "Google Trust Services LLC",
+   "notAfter": "2038-01-19",
+   "mozilla": "included",
+   "tlsEnd": "2029-04-15",
+   "tlsEndBasis": "Mozilla's root lifecycle schedule, from the certificate's start"
+  },
+  "E8D0B2943BD599B8F33818D6A84769D49AD1B65FB26233221DC0F55D45DA1DC1": {
+   "name": "Atos TrustedRoot Root CA ECC TLS 2021",
+   "owner": "Atos",
+   "notAfter": "2041-04-17",
+   "mozilla": "included",
+   "tlsEnd": "2036-04-22",
+   "tlsEndBasis": "Mozilla's root lifecycle schedule, from the certificate's start"
+  },
+  "EB38B702A2D8DD36CCC99E8A513384F9C4C104E2AECCE771757E1038B02476CE": {
+   "name": "TrustCor RootCert CA-1",
+   "owner": "TrustCor Systems",
+   "notAfter": "2029-12-31",
+   "mozilla": "removed",
+   "removedIn": "NSS NSS 3.94"
+  },
+  "EB9DB17E41EF5B74C5A3ECB9A4AF55C52DC389E4EB6A9CC33588AE7E102B3C9F": {
+   "name": "Certum EC-384 CA",
+   "owner": "Asseco Data Systems S.A.",
+   "notAfter": "2043-03-26",
+   "mozilla": "included",
+   "tlsEnd": "2033-03-26",
+   "tlsEndBasis": "Mozilla's root lifecycle schedule, from the certificate's start"
+  },
+  "EBD02E0C68BC983B28945E6ED327B6FB93A59CF62764E54912A018445A606EEB": {
+   "name": "AffirmTrust Networking",
+   "owner": "Entrust",
+   "notAfter": "2030-12-31",
+   "mozilla": "removed",
+   "removedIn": "NSS 3.123"
+  },
+  "EDF7703BAE9BC0A42010AB9EF4A92E88B44FF37F1E6810AE1E610AABECB501F3": {
+   "name": "SSL.com Root Certification Authority ECC",
+   "owner": "SSL.com",
+   "notAfter": "2041-02-12",
+   "mozilla": "included",
+   "tlsEnd": "2031-02-12",
+   "tlsEndBasis": "Mozilla's root lifecycle schedule, from the certificate's start"
+  },
+  "EE19D35BF13938273C933B7F0FA92F5B9EC03F1118CC4EFAB00619A87EE95F33": {
+   "name": "Certplus Root CA G1",
+   "owner": "DocuSign (OpenTrust/Keynectis)",
+   "notAfter": "2038-01-15",
+   "mozilla": "removed",
+   "removedIn": "NSS NSS 3.41"
+  },
+  "EF4335EE01FC537053C5D73E1DD3C67079556D36A1A080FBED60648D678F7108": {
+   "name": "GoDaddy TLS Root CA - R1",
+   "owner": "GoDaddy",
+   "notAfter": "2040-08-24",
+   "mozilla": "other"
+  },
+  "F0942B157C98CB9B490E74F0E1AE3BE51D52E536E6C0A0B07CEE08CCDCF6EC51": {
+   "name": "TWCA CYBER Root CA",
+   "owner": "Taiwan-CA Inc. (TWCA)",
+   "notAfter": "2047-11-22",
+   "mozilla": "included",
+   "tlsEnd": "2037-11-22",
+   "tlsEndBasis": "Mozilla's root lifecycle schedule, from the certificate's start"
+  },
+  "F0F8ADBB0A616D89538FFE80B1A59B2DDA5ED615CDA1001A2A1B9E1738066E33": {
+   "name": "DigiCert Global Root G3",
+   "owner": "DigiCert",
+   "notAfter": "2038-01-15",
+   "mozilla": "included",
+   "tlsEnd": "2029-04-15",
+   "tlsEndBasis": "Mozilla's root lifecycle schedule, from the certificate's start"
+  },
+  "F1ED5228909DEC15E874670734653EB3310CAFCC7A581BA5CDE3019DC0C72C51": {
+   "name": "HARICA TLS RSA Root CA 2021",
+   "owner": "HARICA",
+   "notAfter": "2045-02-13",
+   "mozilla": "included",
+   "tlsEnd": "2036-02-19",
+   "tlsEndBasis": "Mozilla's root lifecycle schedule, from the certificate's start"
+  },
+  "F28DAEC03AD52E730F58EA8F354C02F600046A93542E31FC83046F3F75E5A4C5": {
+   "name": "Actalis TLS Server ECC Root CA 2025",
+   "owner": "Actalis",
+   "notAfter": "2050-02-22",
+   "mozilla": "other"
+  },
+  "F33BD6DDC7576A7AC9BBA464D7425F26D58FD2C51A3A1F89878D5262BDD485E0": {
+   "name": "Global Chambersign Root",
+   "owner": "AC Camerfirma, S.A.",
+   "notAfter": "2037-09-30",
+   "mozilla": "removed",
+   "removedIn": "NSS NSS 3.83"
+  },
+  "F35C192B8FBF8CB909D2AA5DAF985C805162CC2B4329A6BC0790C9086EF170CC": {
+   "name": "ACCVRAIZ1 (PKIACCV)",
+   "owner": "Government of Spain, Autoritat de Certificació de la Comunitat Valenciana (ACCV)",
+   "notAfter": "2030-12-31",
+   "mozilla": "included",
+   "tlsEnd": "2028-04-15",
+   "tlsEndBasis": "Mozilla's root lifecycle schedule, from the certificate's start"
+  },
+  "F42B91CF3AEBD52131F0859008FC31D9DABFFE55CC4BCE9630B916E6F51B4ED3": {
+   "name": "GDCA TrustAUTH R5 ROOT",
+   "owner": "Global Digital Cybersecurity Authority Co., Ltd. (Formerly Guang Dong Certificate Authority (GDCA))",
+   "notAfter": "2040-12-31",
+   "mozilla": "included",
+   "tlsEnd": "2029-11-26",
+   "tlsEndBasis": "Mozilla's root lifecycle schedule, from the certificate's start"
+  },
+  "F511583612FE20E6970831FC0FEC2D1CFC7D62E6DACEBF7F12EF9345C09DC625": {
+   "name": "I.CA TLS Root CA/RSA 05/2022",
+   "owner": "První certifikační autorita, a.s.",
+   "notAfter": "2047-05-03",
+   "mozilla": "other"
+  },
+  "F6204B87DF263B5B9C82AA5A9912D511CB870C4B46E25DE1CCAB16FF4FBD6ECC": {
+   "name": "CA Disig Root R2",
+   "owner": "Disig, a.s.",
+   "notAfter": "2042-07-19",
+   "mozilla": "included",
+   "tlsEnd": "2029-04-15",
+   "tlsEndBasis": "Mozilla's root lifecycle schedule, from the certificate's start"
+  },
+  "F743468AC39CFF6BE00274601319C01105751650973D151FDBE4AB26384EA670": {
+   "name": "Security Communication ECC RootCA1",
+   "owner": "SECOM Trust Systems Co., Ltd.",
+   "notAfter": "2038-01-18",
+   "mozilla": "included",
+   "tlsEnd": "2031-06-16",
+   "tlsEndBasis": "Mozilla's root lifecycle schedule, from the certificate's start"
+  },
+  "F7D4A1CB81D7DF399F79C85806897E5AEA593FA0039235FC460D9B2A46876B1C": {
+   "name": "HARICA TLS ECC Root CA 2021",
+   "owner": "HARICA",
+   "notAfter": "2045-02-13",
+   "mozilla": "included",
+   "tlsEnd": "2036-02-19",
+   "tlsEndBasis": "Mozilla's root lifecycle schedule, from the certificate's start"
+  },
+  "F93FF99D3D2D7BDC7F5F22CF14E47C81018FF2565352BEF8E885956BD2DB70DD": {
+   "name": "Symantec Class 2 Public Primary Certification Authority - G6",
+   "owner": "DigiCert",
+   "notAfter": "2037-12-01",
+   "mozilla": "removed",
+   "removedIn": "NSS NSS 3.94"
+  },
+  "FB7F7FB8537250CFB471C4C320648762B2CD2D883CB4BF0CCECF0E686A720AC9": {
+   "name": "CCA India 2022 SPL",
+   "owner": "Government of India, Ministry of Communications & Information Technology, Controller of Certifying Authorities (CCA)",
+   "notAfter": "2042-09-20",
+   "mozilla": "other"
+  },
+  "FC7E0F2A6965CFD6EECB4965EB14C6F9986BFC466CFDE9A4843B7CBD83BF770E": {
+   "name": "TUBITAK Kamu SM SSL Kok Sertifikasi - Surum 1",
+   "owner": "Government of Turkey, Kamu Sertifikasyon Merkezi (Kamu SM)",
+   "notAfter": "2043-10-25",
+   "mozilla": "included",
+   "tlsEnd": "2029-04-15",
+   "tlsEndBasis": "Mozilla's root lifecycle schedule, from the certificate's start"
+  },
+  "FCD8DE110F84446886772CA7C5F327979259D0D4E38FD7967FB6C73320A046EF": {
+   "name": "MOIS SSL Root CA",
+   "owner": "Government of Korea",
+   "notAfter": "2043-02-22",
+   "mozilla": "other"
+  },
+  "FDEED5B2F5818F96D79C0E6AFDBBB6902B5EE6E38838626AE63D0D9E4F1F3C05": {
+   "name": "UCA Extended Validation Root",
+   "owner": "Shanghai Electronic Certification Authority Co., Ltd.",
+   "notAfter": "2038-12-31",
+   "mozilla": "included",
+   "tlsEnd": "2030-03-13",
+   "tlsEndBasis": "Mozilla's root lifecycle schedule, from the certificate's start"
+  },
+  "FE4B573850BC00F8459B0596AEB60149141175C90B4D63E2D8FCA81EE9262EE2": {
+   "name": "NetLock Platina (Class Platinum) Főtanúsítvány",
+   "owner": "NETLOCK",
+   "notAfter": "2028-12-06",
+   "mozilla": "other"
+  },
+  "FEE26299AF4C0A25BAEF5EDD49517F967DEABDAF6BCE57786C1A9D95ECB49154": {
+   "name": "Sectigo Public Server Authentication Root R46",
+   "owner": "Sectigo",
+   "notAfter": "2046-03-21",
+   "mozilla": "included",
+   "tlsEnd": "2036-03-22",
+   "tlsEndBasis": "Mozilla's root lifecycle schedule, from the certificate's start"
+  },
+  "FF8A99631AD5A1E71CC441D678DCA68E17409115EA6420F60F2F02477D908E66": {
+   "name": "China Internet Network Information Center EV Certificates Root",
+   "owner": "China Internet Network Information Center (CNNIC)",
+   "notAfter": "2030-08-31",
+   "mozilla": "removed",
+   "removedIn": "NSS NSS 3.32"
+  }
+ }
+}

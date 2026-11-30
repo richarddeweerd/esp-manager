@@ -505,7 +505,7 @@ scripts/sign-firmware.py sign --key signing-key.pem --version 1.1.0 \
     --notes "Fixes the display timeout." .pio/build/esp32dev/firmware.bin
 ```
 
-This writes `stable.json` next to the image; put both in the server folder. Use the `firmware.bin` the build makes (the app alone), not a merged image for flashing at 0x0.
+This writes `stable.json` next to the image; put both in the server folder. Use the `firmware.bin` the build makes (the app alone), not a merged image for flashing at 0x0. It also writes `stable.roots.txt`, a note on the certificate roots built into that firmware and when each one expires and stops being trusted for HTTPS; keep it with the release. Add `--server https://updates.example.com/thermostat/` and signing stops if the server's certificate chain ends at a root the firmware doesn't have (see [Firmware update security](docs/update-security.md)).
 
 ```json
 {
