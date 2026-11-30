@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Changed
+
+- The README and `docs/update-server.md` point to the released Update Server, [esp-manager-server](https://github.com/richarddeweerd/esp-manager-server) 0.1.0 (`ghcr.io/richarddeweerd/esp-manager-server`).
+
 ## [0.7.0] - 2026-11-29
 
 Signed Manifests and downgrades.
