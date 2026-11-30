@@ -4,7 +4,7 @@ This guide is for the Developer. It shows how to serve firmware updates to your 
 
 How the device side works (`esp.updates()`, events, confirming, rollback, downgrades) is in the [README](../README.md#firmware-updates) under *Firmware updates*. This guide assumes you've read that, and describes EspManager 0.7.0 and later.
 
-> **A ready-made Update Server** is being built in [richarddeweerd/esp-manager-server](https://github.com/richarddeweerd/esp-manager-server): a Docker image with HTTPS, an admin interface for uploading firmware, and an API for uploads from CI. It isn't released yet. Until it is, any web server that serves files will do, as described below.
+> **A ready-made Update Server**: [esp-manager-server](https://github.com/richarddeweerd/esp-manager-server) is a Docker image, `ghcr.io/richarddeweerd/esp-manager-server`, with HTTPS (Let's Encrypt or behind a reverse proxy), several products and channels, an admin interface with each channel's history, uploads from CI with API keys, and a check of every upload's signature for its channel before devices see it. Its README has a quick start. This guide is for serving updates with any other web server, and for writing a server of your own.
 
 Contents:
 
