@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-01
+
+Tools and documentation for running firmware updates over the years; no change on the device.
+
 ### Added
 
 - `docs/update-security.md`: what the signature and HTTPS each protect on a firmware update, the device's checks in order, keeping, losing and rotating the Signing Key (a bridge release to a new address), what the device's HTTPS checks and doesn't (no dates, no revocation), and how certificate expiry, intermediate changes and root changes (Let's Encrypt's ISRG Root X1 until 2030 and its Generation Y roots) affect devices, with `setRootCa()` as a way to choose the roots yourself.
@@ -104,7 +108,8 @@ The first release: connecting, setup from a phone and an optional management pag
 - Examples: `Basic`, and `Button`, which opens the Provisioning Portal on a short press of the BOOT button and starts a Network Reset or Factory Reset when it's held (#20).
 - Hardware interfaces (`WifiDriver`, `Storage`, `Clock`, `HttpServer`, `LogSink`, `System`) with ESP32 implementations, fakes and host unit tests, plus on-device tests and the scripts to build and run them (#3, #28).
 
-[Unreleased]: https://github.com/richarddeweerd/esp-manager/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/richarddeweerd/esp-manager/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/richarddeweerd/esp-manager/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/richarddeweerd/esp-manager/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/richarddeweerd/esp-manager/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/richarddeweerd/esp-manager/compare/v0.4.0...v0.5.0

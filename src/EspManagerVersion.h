@@ -2,6 +2,6 @@
 
 // Keep in sync with library.json and library.properties.
 #define ESPMGR_VERSION_MAJOR 0
-#define ESPMGR_VERSION_MINOR 7
+#define ESPMGR_VERSION_MINOR 8
 #define ESPMGR_VERSION_PATCH 0
-#define ESPMGR_VERSION "0.7.0"
+#define ESPMGR_VERSION "0.8.0"
