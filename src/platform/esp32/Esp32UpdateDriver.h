@@ -11,8 +11,9 @@ namespace espmgr
 {
 
 // Firmware updates on the ESP32: esp_http_client over TLS (the certificate bundle or one root
-// CA), esp_ota_* for the other OTA slot, mbedtls for SHA-256 and ECDSA. Each job runs in its own
-// FreeRTOS task; process() reads its progress through atomics.
+// CA), esp_ota_* for the other OTA slot, mbedtls for SHA-256 and ECDSA, and an lwIP socket that
+// receives an image the Owner uploads (ADR 0010). Each job runs in its own FreeRTOS task;
+// process() reads its progress through atomics.
 class Esp32UpdateDriver : public UpdateDriver
 {
 public:
@@ -29,15 +30,38 @@ public:
     size_t slotSize() const override;
 
 private:
-    bool start(const UpdateRequest& request, size_t limit, bool download);
+    enum class Job : uint8_t
+    {
+        Fetch,
+        Download,
+        Receive,
+    };
+
+    // How one connection to the upload port ended.
+    enum class Served : uint8_t
+    {
+        // Not the upload: closed without an answer, or a CORS preflight answered.
+        Ignored,
+        // The upload came in; error_ says whether it was written.
+        Upload,
+    };
+
+    bool start(Job job, size_t limit);
     static void runTask(void* self);
     void run();
+    void runHttp();
+    void runReceive();
+    Served serve(int connection, UpdateErrorCode& error);
     void finish(JobState state, UpdateErrorCode error);
 
     // Written by the caller before the task starts; read by the task.
+    Job job_ = Job::Fetch;
     UpdateRequest request_;
     size_t limit_ = 0;
-    bool download_ = false;
+    int listener_ = -1;
+    // A secret: never log it.
+    std::string token_;
+    Ipv4Address client_;
     // Written by the task before it publishes Done; read by the core after.
     std::string body_;
     Sha256 hash_{};

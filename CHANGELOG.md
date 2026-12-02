@@ -6,11 +6,12 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
-- Installing firmware from a file, core part (#50, ADR 0010). Not usable on a board yet: the ESP32 receiver (#51) and the *Install from file* sheet (#52) follow.
+- Installing firmware from a file (#50, #51, ADR 0010). The *Install from file* sheet (#52) follows; until then the API can be used from a script.
   - `esp.updates().allowUpload()` (off by default, before `begin()`) and `setUploadPort(port)` (8080 by default, 1024–65535). Upload works with or without `setServer()`.
   - `POST /api/updates/upload` in the Management Interface takes the Manifest's fields and checks them before any image byte arrives: the `manifestSignature` for the device's channel (or `allowUnsigned()`), a newer version or an agreed downgrade, `minimumVersion`, the install condition, the slot size, free heap and a second OTA slot. It answers `{"port":…,"token":"…"}`, a one-time token valid for 60 s and only for the browser that asked; refusals answer the error code, or `not-newer`.
   - New state `UpdateState::Receiving`, new history method `UpdateMethod::Upload` (`"upload"`). An upload raises `onUpdateStarted`, `onUpdateProgress`, `onUpdateCompleted` or `onUpdateFailed` like a download, then installs, restarts and waits for confirmation the same way. A failed upload leaves the running firmware alone and puts back an update the server offered.
   - `GET /api/updates` and `DeviceStatus.update` report `upload`; `HttpRequest` has the client's `remoteIp`; `UpdateDriver` has `receive()`.
+  - The ESP32 receives the image on the upload port in the update task, so `loop()` keeps running: `POST /upload?token=<token>` with the image as the body and `Content-Length` set to its size, from the same address as the first request. Anything else on that port is closed without an answer. It streams the image into the other OTA slot and hashes it as a download does, answers 200 once every byte is written, and lets the Management Interface's page (`http://<host>` on port 80) read the answer across ports, preflight included.
 
 ## [0.9.0] - 2026-12-02
 
