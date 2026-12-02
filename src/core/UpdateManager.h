@@ -13,6 +13,7 @@
 #include "core/UpdateTypes.h"
 #include "core/WifiConnection.h"
 
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <string>
@@ -53,6 +54,8 @@ public:
     static constexpr uint32_t kConfirmAfterMs = 10UL * 60 * 1000;
     // Where the history record lives.
     static constexpr const char* kNamespace = "espmgr-ota";
+    // A refusal's reason from the install condition is cut to this many bytes.
+    static constexpr size_t kMaxReasonLength = 64;
 
     // The keys of the Updates Section's Settings, and its title.
     static constexpr const char* kAutoKey = "upd-auto";
@@ -128,9 +131,18 @@ public:
     // What to do when a check finds an update: Notify (the default) or Install.
     UpdateManager& setInstallPolicy(InstallPolicy policy);
     InstallPolicy installPolicy() const;
-    // With the Install policy, installs only once `condition` returns true, for example not
-    // while a motor runs. Asked on every process() while an update waits.
+    // Installs only while `condition` returns true, for example not while a motor runs. It
+    // guards every install: with the Install policy the update waits quietly until it returns
+    // true (it's asked on every process() while an update waits); install() and the Owner's
+    // Install update in the Management Interface are refused while it returns false, with
+    // onUpdateFailed(Blocked), and the update stays available to try again later.
     UpdateManager& setInstallCondition(std::function<bool()> condition);
+    // The same, with a reason: when `condition` returns false it may set `reason` to a short
+    // text for the Owner, such as "heating is on", which the Management Interface shows,
+    // UpdateError::reason carries and the log records (at most 64 characters; never a secret).
+    UpdateManager& setInstallCondition(std::function<bool(std::string& reason)> condition);
+    // Removes the install condition.
+    UpdateManager& setInstallCondition(std::nullptr_t);
     // Restarts 2 s after installing (the default). With false, the sketch restarts when it
     // suits; the new firmware starts then.
     UpdateManager& setRestartAfterInstall(bool restart);
@@ -151,7 +163,8 @@ public:
     // Fetches the Manifest now. False if it can't start: no server, not connected, or busy.
     bool check();
     // Installs the update check() found. False if there's none, or it can't start; a refusal
-    // such as a missing Public Key or too little space also raises onUpdateFailed.
+    // such as the install condition, a missing Public Key or too little space also raises
+    // onUpdateFailed.
     bool install();
     // Confirms pending firmware. False if the running firmware isn't pending.
     bool markValid();
@@ -220,10 +233,13 @@ private:
     // Whether the Manifest's manifestSignature signs its statement for the device's channel;
     // raises Unsigned or SignatureInvalid if not.
     bool signatureValid(const Manifest& manifest);
+    // Whether the install condition allows an install now; if not, `reason` says why.
+    bool installAllowed(std::string& reason) const;
     bool startInstall(UpdateMethod method);
     void processDownload(const UpdateDriver::Status& status);
     void finishInstall();
-    void fail(UpdateErrorCode code, const std::string& version, int httpStatus = 0);
+    void fail(UpdateErrorCode code, const std::string& version, int httpStatus = 0,
+              const std::string& reason = "");
     void failInstall(UpdateErrorCode code);
     // At begin(): turns a Pending record into Succeeded or RolledBack.
     void reportOutcome();
@@ -252,7 +268,7 @@ private:
     bool autoCheck_ = false;
     uint32_t intervalMs_ = kDefaultCheckIntervalMs;
     InstallPolicy policy_ = InstallPolicy::Notify;
-    std::function<bool()> installCondition_;
+    std::function<bool(std::string&)> installCondition_;
     bool restartAfterInstall_ = true;
     bool confirmManually_ = false;
 
@@ -288,6 +304,8 @@ private:
     std::string installedPending_;
     UpdateRecord record_;
     UpdateError lastError_;
+    // Counts failures, so a route can tell whether its own call failed.
+    uint32_t failures_ = 0;
 };
 
 }  // namespace espmgr

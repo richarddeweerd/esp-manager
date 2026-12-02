@@ -253,7 +253,25 @@ UpdateManager& UpdateManager::setInstallPolicy(InstallPolicy policy)
 
 UpdateManager& UpdateManager::setInstallCondition(std::function<bool()> condition)
 {
+    if (!condition)
+    {
+        installCondition_ = nullptr;
+        return *this;
+    }
+    installCondition_ = [condition = std::move(condition)](std::string&) { return condition(); };
+    return *this;
+}
+
+UpdateManager&
+UpdateManager::setInstallCondition(std::function<bool(std::string& reason)> condition)
+{
     installCondition_ = std::move(condition);
+    return *this;
+}
+
+UpdateManager& UpdateManager::setInstallCondition(std::nullptr_t)
+{
+    installCondition_ = nullptr;
     return *this;
 }
 
@@ -409,6 +427,8 @@ void UpdateManager::writeJson(JsonWriter& json) const
         .number(lastError_.httpStatus)
         .key("version")
         .string(lastError_.version)
+        .key("reason")
+        .string(lastError_.reason)
         .endObject()
         .key("last");
     espmgr::writeJson(json, record_);
@@ -435,21 +455,32 @@ void UpdateManager::addRoutes(ManagementInterface& management)
                         [this](const HttpRequest&, HttpServer& http)
                         {
                             const bool available = state_ == UpdateState::Available;
-                            const UpdateErrorCode before = lastError_.code;
+                            const uint32_t before = failures_;
                             if (install())
                             {
                                 http.send(200, "application/json", "{\"ok\":true}");
                                 return;
                             }
-                            // A refusal before downloading says why; otherwise there was
-                            // nothing to install, or something else runs.
-                            std::string code = available || busy() ? "busy" : "none-available";
-                            if (available && lastError_.code != UpdateErrorCode::None &&
-                                state_ == UpdateState::Available && lastError_.code != before)
+                            // A refusal before downloading, such as the install condition's,
+                            // says why; otherwise there was nothing to install, or something
+                            // else runs.
+                            JsonWriter json;
+                            json.beginObject().key("error");
+                            if (available && failures_ != before &&
+                                state_ == UpdateState::Available)
                             {
-                                code = toString(lastError_.code);
+                                json.string(toString(lastError_.code));
+                                if (lastError_.code == UpdateErrorCode::Blocked)
+                                {
+                                    json.key("reason").string(lastError_.reason);
+                                }
                             }
-                            http.send(409, "application/json", "{\"error\":\"" + code + "\"}");
+                            else
+                            {
+                                json.string(available || busy() ? "busy" : "none-available");
+                            }
+                            json.endObject();
+                            http.send(409, "application/json", json.str());
                         });
 }
 
@@ -501,11 +532,16 @@ void UpdateManager::process()
         }
         break;
     case UpdateState::Available:
-        if (installPolicy() == InstallPolicy::Install && !autoInstallTried_ && connected &&
-            (!installCondition_ || installCondition_()))
+        // While the install condition says no, an automatic install waits quietly; startInstall()
+        // returns without an error and it's tried again on the next process().
+        if (installPolicy() == InstallPolicy::Install && !autoInstallTried_ && connected)
         {
-            autoInstallTried_ = true;
-            startInstall(UpdateMethod::Automatic);
+            std::string reason;
+            if (installAllowed(reason))
+            {
+                autoInstallTried_ = true;
+                startInstall(UpdateMethod::Automatic);
+            }
         }
         break;
     case UpdateState::Idle:
@@ -679,10 +715,46 @@ bool UpdateManager::signatureValid(const Manifest& manifest)
     return true;
 }
 
+bool UpdateManager::installAllowed(std::string& reason) const
+{
+    reason.clear();
+    if (!installCondition_ || installCondition_(reason))
+    {
+        reason.clear();
+        return true;
+    }
+    if (reason.size() > kMaxReasonLength)
+    {
+        reason.resize(kMaxReasonLength);
+    }
+    return false;
+}
+
 bool UpdateManager::startInstall(UpdateMethod method)
 {
     if (state_ != UpdateState::Available || connection_.state() != ConnectionState::Connected)
     {
+        return false;
+    }
+    // The install condition guards every install, also one the Owner or the sketch asks for.
+    // A refusal isn't an install attempt: the history record keeps the last real one.
+    std::string reason;
+    if (!installAllowed(reason))
+    {
+        if (method == UpdateMethod::Manual)
+        {
+            if (reason.empty())
+            {
+                log_.warn(kTag, "refusing to install %s: the install condition doesn't allow it",
+                          available_.version.c_str());
+            }
+            else
+            {
+                log_.warn(kTag, "refusing to install %s: %s", available_.version.c_str(),
+                          reason.c_str());
+            }
+            fail(UpdateErrorCode::Blocked, available_.version, 0, reason);
+        }
         return false;
     }
     method_ = method;
@@ -820,11 +892,14 @@ void UpdateManager::finishInstall()
     }
 }
 
-void UpdateManager::fail(UpdateErrorCode code, const std::string& version, int httpStatus)
+void UpdateManager::fail(UpdateErrorCode code, const std::string& version, int httpStatus,
+                         const std::string& reason)
 {
+    ++failures_;
     lastError_.code = code;
     lastError_.httpStatus = httpStatus;
     lastError_.version = version;
+    lastError_.reason = reason;
     if (code == UpdateErrorCode::HttpStatus)
     {
         log_.warn(kTag, "update failed: HTTP %d", httpStatus);

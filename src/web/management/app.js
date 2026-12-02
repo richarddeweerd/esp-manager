@@ -135,7 +135,7 @@ async function updateRequest(kind) {
   try {
     const answer = await postForm(`/api/updates/${kind}`, {});
     if (!answer.ok) {
-      S.updateError = STRINGS.updateErrors[answer.data.error] || STRINGS.errors.actionFailed;
+      S.updateError = updateErrorText(answer.data.error, answer.data.reason);
     }
     if (kind === "check") S.checked = true;
   } catch (error) {
@@ -360,6 +360,12 @@ function updateRows(u) {
     `<dt>${esc(label)}</dt><dd>${esc(value)}</dd>`).join("")}</dl></div>`;
 }
 
+// What an update error code means, with the install condition's reason for "blocked".
+function updateErrorText(code, reason) {
+  if (code === "blocked" && reason) return STRINGS.updateBlocked.replace("{reason}", reason);
+  return STRINGS.updateErrors[code] || STRINGS.errors.actionFailed;
+}
+
 // The most recent install attempt.
 function lastUpdate(last) {
   if (last.outcome === "none") return "";
@@ -445,7 +451,7 @@ const tabs = {
     }
     const problem = S.updateError ? S.updateError
       : u.lastError.code !== "none" && STRINGS.updateErrors[u.lastError.code]
-        ? STRINGS.updateProblem.replace("{reason}", STRINGS.updateErrors[u.lastError.code]) : "";
+        ? STRINGS.updateProblem.replace("{reason}", updateErrorText(u.lastError.code, u.lastError.reason)) : "";
     const note = S.updateNote ? `<p class="muted">✓ ${esc(S.updateNote)}</p>` : "";
     return `${note}${found}
       <button class="btn secondary block" data-update="check" ${checking || S.updateBusy ? "disabled" : ""}>

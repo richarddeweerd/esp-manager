@@ -39,6 +39,8 @@ const char* toString(UpdateErrorCode code)
         return "write-failed";
     case UpdateErrorCode::RolledBack:
         return "rolled-back";
+    case UpdateErrorCode::Blocked:
+        return "blocked";
     }
     return "none";
 }

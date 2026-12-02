@@ -202,6 +202,47 @@ void test_a_refused_install_says_why()
     TEST_ASSERT_TRUE(has(d.get("/api/updates").body, R"("lastError":{"code":"no-space")"));
 }
 
+void test_an_install_the_condition_refuses_says_why()
+{
+    Device d;
+    bool heating = true;
+    d.esp.updates().setInstallCondition(
+        [&](std::string& reason)
+        {
+            reason = "heating is on";
+            return !heating;
+        });
+    d.begin();
+    d.findUpdate();
+    // Refused every time, not only the first: a repeated refusal still says why.
+    for (int attempt = 0; attempt < 2; ++attempt)
+    {
+        const FakeHttpServer::Response response = d.post("/api/updates/install");
+        TEST_ASSERT_EQUAL_INT(409, response.status);
+        TEST_ASSERT_TRUE(has(response.body, R"({"error":"blocked","reason":"heating is on"})"));
+    }
+    const FakeHttpServer::Response updates = d.get("/api/updates");
+    TEST_ASSERT_TRUE(has(updates.body, R"("state":"available")"));
+    TEST_ASSERT_TRUE(has(
+        updates.body,
+        R"("lastError":{"code":"blocked","httpStatus":0,"version":"2.0.0","reason":"heating is on"})"));
+    TEST_ASSERT_TRUE(has(updates.body, R"("last":{"outcome":"none")"));
+
+    heating = false;
+    TEST_ASSERT_EQUAL_INT(200, d.post("/api/updates/install").status);
+    TEST_ASSERT_EQUAL(UpdateState::Downloading, d.esp.updates().state());
+}
+
+void test_a_repeated_refusal_says_why()
+{
+    Device d;
+    d.begin();
+    d.findUpdate();
+    d.fakes.updates.slot = 10;
+    TEST_ASSERT_TRUE(has(d.post("/api/updates/install").body, R"({"error":"no-space"})"));
+    TEST_ASSERT_TRUE(has(d.post("/api/updates/install").body, R"({"error":"no-space"})"));
+}
+
 void test_the_owner_can_edit_the_updates_section()
 {
     Device d;
@@ -276,6 +317,8 @@ int main()
     RUN_TEST(test_get_updates_reports_the_state);
     RUN_TEST(test_check_and_install_from_the_page);
     RUN_TEST(test_a_refused_install_says_why);
+    RUN_TEST(test_an_install_the_condition_refuses_says_why);
+    RUN_TEST(test_a_repeated_refusal_says_why);
     RUN_TEST(test_the_owner_can_edit_the_updates_section);
     RUN_TEST(test_the_section_is_hidden_in_management_unless_marked);
     RUN_TEST(test_turning_auto_check_on_schedules_a_check);
