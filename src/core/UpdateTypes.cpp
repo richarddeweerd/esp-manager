@@ -57,6 +57,8 @@ const char* toString(UpdateState state)
         return "available";
     case UpdateState::Downloading:
         return "downloading";
+    case UpdateState::Receiving:
+        return "receiving";
     case UpdateState::Verifying:
         return "verifying";
     case UpdateState::Installing:
@@ -87,7 +89,16 @@ const char* toString(UpdateOutcome outcome)
 
 const char* toString(UpdateMethod method)
 {
-    return method == UpdateMethod::Automatic ? "automatic" : "manual";
+    switch (method)
+    {
+    case UpdateMethod::Manual:
+        return "manual";
+    case UpdateMethod::Automatic:
+        return "automatic";
+    case UpdateMethod::Upload:
+        return "upload";
+    }
+    return "manual";
 }
 
 }  // namespace espmgr

@@ -16,6 +16,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -27,8 +28,9 @@ namespace espmgr
 // and its signature, downloads a newer image into the other OTA slot, checks its size and
 // SHA-256 against the signed ones, makes it the boot image and restarts. New firmware is pending
 // until it confirms itself, so a firmware that can't start properly is rolled back by the
-// bootloader. Nothing here blocks process(): the platform's UpdateDriver does the HTTPS work in the
-// background.
+// bootloader. With allowUpload(), the Owner can also upload a signed image and its Manifest in the
+// Management Interface (ADR 0010), checked the same way. Nothing here blocks process(): the
+// platform's UpdateDriver does the HTTPS work and receives an upload in the background.
 //
 // EspManager creates it only when the sketch first calls esp.updates() and reaches it through
 // the virtual functions below, so sketches without updates don't link any of it.
@@ -56,6 +58,11 @@ public:
     static constexpr const char* kNamespace = "espmgr-ota";
     // A refusal's reason from the install condition is cut to this many bytes.
     static constexpr size_t kMaxReasonLength = 64;
+    // The port an uploaded image is sent to, unless setUploadPort() picks another.
+    static constexpr uint16_t kDefaultUploadPort = 8080;
+    static constexpr uint16_t kMinUploadPort = 1024;
+    // An upload's token must be used within this time, or the upload fails.
+    static constexpr uint32_t kUploadStartTimeoutMs = 60000;
 
     // The keys of the Updates Section's Settings, and its title.
     static constexpr const char* kAutoKey = "upd-auto";
@@ -149,6 +156,25 @@ public:
     // Leaves confirming new firmware to the sketch's markValid(), instead of confirming once it
     // connects or has run for 10 minutes.
     UpdateManager& confirmManually();
+    // Lets the Owner install firmware from a file in the Management Interface: the .bin and the
+    // Manifest that scripts/sign-firmware.py writes. Works with or without setServer(), and
+    // follows the same rules as an update from the Update Server: the Manifest's signature (unless
+    // allowUnsigned()), newer versions only (or a downgrade under allowDowngrade()), the install
+    // condition, the size and hash, and confirmation with rollback. Off by default; call it before
+    // begin().
+    UpdateManager& allowUpload();
+    bool uploadAllowed() const
+    {
+        return allowUpload_;
+    }
+    // The port the browser sends the image to, 8080 by default: 1024 to 65535. It's open only
+    // while an upload is under way. A refused port changes nothing, is logged at Error and returns
+    // false. Behind a reverse proxy, the page can't reach it.
+    bool setUploadPort(uint16_t port);
+    uint16_t uploadPort() const
+    {
+        return uploadPort_;
+    }
 
     // Lets the Owner change automatic checks, their interval (in hours), the install policy and
     // the Update Channel: an "Updates" Section of Settings, shown in the Provisioning Portal, and
@@ -205,7 +231,7 @@ public:
     {
         return driver_ != nullptr && !server_.empty();
     }
-    // Whether a download or install is running; the Provisioning Portal waits for it.
+    // Whether a download, upload or install is running; the Provisioning Portal waits for it.
     virtual bool busy() const;
 
     // Used by EspManager.
@@ -219,7 +245,8 @@ public:
     virtual void begin();
     virtual void process();
     virtual void writeStatus(UpdateStatus& status) const;
-    // GET /api/updates and POST /api/updates/check and /install, behind the password.
+    // GET /api/updates and POST /api/updates/check and /install, behind the password, and
+    // POST /api/updates/upload after allowUpload().
     virtual void addRoutes(ManagementInterface& management);
     // Applies a change to one of the Updates Section's Settings.
     virtual void settingChanged(const Setting& setting);
@@ -227,7 +254,25 @@ public:
     void writeJson(JsonWriter& json) const;
 
 private:
+    // What a Manifest offers compared with the installed version.
+    enum class Offer : uint8_t
+    {
+        Update,
+        Downgrade,
+        // The same, an older one without an agreed downgrade, or the one installed but not yet
+        // started.
+        NotNewer,
+        // The installed version isn't SemVer.
+        InstalledInvalid,
+        // The Manifest's version, minimumVersion or downgradeFrom isn't valid.
+        VersionsInvalid,
+        // The installed version is older than minimumVersion.
+        TooOld,
+    };
+
     UpdateRequest request(const std::string& url) const;
+    // Applies the version rules of ADR 0009 and 0011 to `manifest`, logging why not.
+    Offer judge(const Manifest& manifest) const;
     void startCheck(UpdateMethod method);
     void finishCheck(const UpdateDriver::Status& status);
     // Whether the Manifest's manifestSignature signs its statement for the device's channel;
@@ -237,6 +282,13 @@ private:
     bool installAllowed(std::string& reason) const;
     bool startInstall(UpdateMethod method);
     void processDownload(const UpdateDriver::Status& status);
+    // POST /api/updates/upload: checks the Manifest fields, then has the driver wait for the
+    // image.
+    void handleUpload(const HttpRequest& request, HttpServer& http);
+    // The Manifest the page sent as form fields; nothing if a field is missing or malformed.
+    static std::optional<Manifest> uploadedManifest(const HttpRequest& request);
+    // 128 random bits as 32 lower-case hex digits.
+    std::string makeToken();
     void finishInstall();
     void fail(UpdateErrorCode code, const std::string& version, int httpStatus = 0,
               const std::string& reason = "");
@@ -271,6 +323,8 @@ private:
     std::function<bool(std::string&)> installCondition_;
     bool restartAfterInstall_ = true;
     bool confirmManually_ = false;
+    bool allowUpload_ = false;
+    uint16_t uploadPort_ = kDefaultUploadPort;
 
     // The Updates Section's Settings, once declared.
     CheckboxSetting* autoSetting_ = nullptr;
@@ -306,6 +360,14 @@ private:
     UpdateError lastError_;
     // Counts failures, so a route can tell whether its own call failed.
     uint32_t failures_ = 0;
+    // When the driver started waiting for an uploaded image.
+    uint64_t uploadStartedMs_ = 0;
+    // What the Update Server offered before an upload took its place; restored if the upload
+    // fails.
+    UpdateState stateBeforeUpload_ = UpdateState::Idle;
+    UpdateInfo availableBeforeUpload_;
+    Manifest manifestBeforeUpload_;
+    std::string imageUrlBeforeUpload_;
 };
 
 }  // namespace espmgr

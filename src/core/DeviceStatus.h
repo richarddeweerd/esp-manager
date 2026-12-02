@@ -37,6 +37,8 @@ struct UpdateStatus
 {
     // A server is set, so updates can work.
     bool configured = false;
+    // The Owner may install firmware from a file in the Management Interface.
+    bool upload = false;
     UpdateState state = UpdateState::Idle;
     std::string channel;
     // The version the last check found; empty if none.

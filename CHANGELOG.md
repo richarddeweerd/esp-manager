@@ -4,6 +4,14 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+
+- Installing firmware from a file, core part (#50, ADR 0010). Not usable on a board yet: the ESP32 receiver (#51) and the *Install from file* sheet (#52) follow.
+  - `esp.updates().allowUpload()` (off by default, before `begin()`) and `setUploadPort(port)` (8080 by default, 1024–65535). Upload works with or without `setServer()`.
+  - `POST /api/updates/upload` in the Management Interface takes the Manifest's fields and checks them before any image byte arrives: the `manifestSignature` for the device's channel (or `allowUnsigned()`), a newer version or an agreed downgrade, `minimumVersion`, the install condition, the slot size, free heap and a second OTA slot. It answers `{"port":…,"token":"…"}`, a one-time token valid for 60 s and only for the browser that asked; refusals answer the error code, or `not-newer`.
+  - New state `UpdateState::Receiving`, new history method `UpdateMethod::Upload` (`"upload"`). An upload raises `onUpdateStarted`, `onUpdateProgress`, `onUpdateCompleted` or `onUpdateFailed` like a download, then installs, restarts and waits for confirmation the same way. A failed upload leaves the running firmware alone and puts back an update the server offered.
+  - `GET /api/updates` and `DeviceStatus.update` report `upload`; `HttpRequest` has the client's `remoteIp`; `UpdateDriver` has `receive()`.
+
 ## [0.9.0] - 2026-12-02
 
 The install condition guards every install, also one the Owner starts.

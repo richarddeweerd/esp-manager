@@ -520,11 +520,11 @@ void test_an_install_downloads_verifies_activates_and_restarts()
     TEST_ASSERT_FALSE(d.updates().check());
 
     // Progress per whole percent, at most every 250 ms.
-    d.fakes.updates.receive(100);
+    d.fakes.updates.progress(100);
     d.advance(300);
-    d.fakes.updates.receive(200);
+    d.fakes.updates.progress(200);
     d.advance(100);
-    d.fakes.updates.receive(300);
+    d.fakes.updates.progress(300);
     d.advance(200);
     TEST_ASSERT_EQUAL(30, d.updates().progress());
     d.fakes.updates.finishDownload(kSize, imageHash());

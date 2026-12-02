@@ -34,6 +34,8 @@ struct HttpRequest
     Fields headers;
     // The device's address the request came in on: the station's or the access point's.
     Ipv4Address localIp;
+    // The client's address.
+    Ipv4Address remoteIp;
 
     std::optional<std::string> arg(const std::string& name) const
     {

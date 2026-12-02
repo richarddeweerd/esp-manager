@@ -18,6 +18,7 @@ class Esp32UpdateDriver : public UpdateDriver
 public:
     bool fetch(const UpdateRequest& request, size_t maxBytes) override;
     bool download(const UpdateRequest& request, size_t size) override;
+    bool receive(uint16_t port, const std::string& token, Ipv4Address client, size_t size) override;
     Status status() const override;
     std::string body() const override;
     Sha256 sha256() const override;

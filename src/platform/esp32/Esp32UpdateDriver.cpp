@@ -34,6 +34,12 @@ bool Esp32UpdateDriver::download(const UpdateRequest& request, size_t size)
     return start(request, size, true);
 }
 
+bool Esp32UpdateDriver::receive(uint16_t, const std::string&, Ipv4Address, size_t)
+{
+    // Receiving an uploaded image isn't built yet (#51), so an upload is refused as busy.
+    return false;
+}
+
 bool Esp32UpdateDriver::start(const UpdateRequest& request, size_t limit, bool download)
 {
     if (state_.load() == JobState::Running)

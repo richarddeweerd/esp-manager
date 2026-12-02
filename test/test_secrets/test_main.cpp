@@ -1,6 +1,7 @@
 // Passwords never leave the device and never reach the log (US08.2.1, US08.2.3): every answer
 // of the Provisioning Portal and the Management Interface, and every log line, is searched for
-// each password the device knows, password-type Settings included.
+// each password the device knows, password-type Settings included. The one-time token of a
+// firmware upload (ADR 0010) is treated the same way: only the answer that hands it out has it.
 
 #include <DigestClient.h>
 #include <EspManager.h>
@@ -41,8 +42,11 @@ struct Device
     // What a Developer's log handler received, when the device has one (US10.1.2).
     std::vector<std::string> handled;
     uint32_t logins = 0;
+    // Random numbers left for the request itself after the login's nonce, such as an upload
+    // token's.
+    std::vector<uint32_t> extraRandom;
 
-    explicit Device(bool withLogHandler = false)
+    explicit Device(bool withLogHandler = false, bool upload = false)
     {
         fakes.wifi.scanStartSucceeds = false;
         if (withLogHandler)
@@ -56,6 +60,11 @@ struct Device
         }
         esp.setLogLevel(LogLevel::Verbose);
         esp.management().enable();
+        if (upload)
+        {
+            esp.setFirmwareVersion("1.0.0");
+            esp.updates().allowUpload().allowUnsigned();
+        }
         TEST_ASSERT_TRUE(esp.portal().setPassword(kPortalPassword));
         esp.settings().addPassword("mqtt_pass", "MQTT password").editableInManagement();
         esp.settings().addPassword("hidden_pass", "Password the Owner only sets in the portal");
@@ -86,6 +95,8 @@ struct Device
         // A new nonce for each login; the fake clock's random numbers are 0 unless queued.
         ++logins;
         fakes.clock.randomValues = {logins, logins, logins, logins};
+        fakes.clock.randomValues.insert(fakes.clock.randomValues.end(), extraRandom.begin(),
+                                        extraRandom.end());
         const FakeHttpServer::Response challenge = keep(fakes.http.request(method, path, args));
         DigestClient client;
         client.realm = esp.management().realm();
@@ -318,6 +329,46 @@ void test_pages_are_the_same_bytes_with_passwords_stored()
                                  espmgr::web::kManagementPageSize));
 }
 
+// The upload token is handed out once and appears nowhere else: not in the log, not in the
+// handler's entries, not in any other answer.
+void test_the_upload_token_leaves_the_device_only_once()
+{
+    Device d(true, true);
+    d.submit(kWifiPassword);
+    d.fakes.wifi.completeConnect();
+    d.esp.process();
+    d.walkManagement();
+    d.extraRandom = {0x5eed, 0xc0de, 0xf00d, 0xbeef, 0x1234, 0x5678, 0x9abc, 0xdef0};
+    const FakeHttpServer::Response upload = d.management(HttpMethod::Post, "/api/updates/upload",
+                                                         {{"version", "2.0.0"},
+                                                          {"size", "1000"},
+                                                          {"sha256", std::string(64, 'a')},
+                                                          {"notes", "Better"}});
+    d.extraRandom.clear();
+    TEST_ASSERT_EQUAL_INT(200, upload.status);
+    const std::string token = "5eedc0def00dbeef123456789abcdef0";
+    TEST_ASSERT_TRUE(upload.body.find(token) != std::string::npos);
+    TEST_ASSERT_EQUAL_STRING(token.c_str(), d.fakes.updates.receiveToken.c_str());
+    d.esp.process();
+    d.answers.pop_back();
+    d.walkManagement();
+    TEST_ASSERT_EQUAL_INT(200, d.management("/api/updates").status);
+    for (const std::string& answer : d.answers)
+    {
+        TEST_ASSERT_TRUE_MESSAGE(answer.find(token) == std::string::npos, answer.c_str());
+    }
+    for (const auto& line : d.fakes.log.lines)
+    {
+        TEST_ASSERT_TRUE_MESSAGE(line.text.find(token) == std::string::npos, line.text.c_str());
+    }
+    for (const std::string& entry : d.handled)
+    {
+        TEST_ASSERT_TRUE_MESSAGE(entry.find(token) == std::string::npos, entry.c_str());
+    }
+    TEST_ASSERT_FALSE(d.handled.empty());
+    d.assertNoSecretAnywhere();
+}
+
 int main()
 {
     UNITY_BEGIN();
@@ -329,5 +380,6 @@ int main()
     RUN_TEST(test_setting_passwords_never_leave_the_device);
     RUN_TEST(test_refused_setting_passwords_are_not_echoed);
     RUN_TEST(test_pages_are_the_same_bytes_with_passwords_stored);
+    RUN_TEST(test_the_upload_token_leaves_the_device_only_once);
     return UNITY_END();
 }
