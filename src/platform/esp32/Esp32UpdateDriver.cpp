@@ -53,7 +53,14 @@ public:
         {
             return UpdateErrorCode::NoOtaPartition;
         }
-        if (esp_ota_begin(partition, size, &ota_) != ESP_OK)
+        if (size > partition->size)
+        {
+            return UpdateErrorCode::NoSpace;
+        }
+        // Erases each sector just before it's written. Erasing the whole image up front holds
+        // the flash, and with it both cores, for most of a second on some chips (the rig's
+        // ESP32-S3), which stalls loop().
+        if (esp_ota_begin(partition, OTA_WITH_SEQUENTIAL_WRITES, &ota_) != ESP_OK)
         {
             return UpdateErrorCode::WriteFailed;
         }

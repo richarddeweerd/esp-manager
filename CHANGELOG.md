@@ -15,6 +15,10 @@ All notable changes to this project are documented here. The format follows [Kee
   - The Management Interface's *Updates* tab has *Install from file* when uploads are allowed, also on a device without an Update Server (then the tab shows only that). The Owner picks the `.bin` and its `.json` Manifest, both at once; the page checks the pair (size, Manifest fields), shows the version, notes and a downgrade warning, and sends the image while showing its progress. Refusals show in the sheet; the last install is listed as *from a file*.
 - The README's *Installing from a file* explains `allowUpload()`, what the Owner does, the checks, the upload port and why it must be reachable from the browser (not through a reverse proxy). `docs/update-security.md` adds what an upload checks and what someone with the management password can install. `examples/Updates` allows uploads (#53).
 
+### Fixed
+
+- A firmware download no longer holds up `loop()` while the other slot is erased: the ESP32 erases each sector just before writing it, instead of the whole image at the start, which stalled both cores for about 0.7 s on the rig's ESP32-S3 (#53).
+
 ## [0.9.0] - 2026-12-02
 
 The install condition guards every install, also one the Owner starts.
