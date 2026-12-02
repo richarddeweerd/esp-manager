@@ -5,6 +5,7 @@
 #include <FakePlatform.h>
 #include <unity.h>
 
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -739,9 +740,19 @@ void test_the_install_policy_installs_when_the_condition_allows()
     d.advance(1000);
     TEST_ASSERT_EQUAL(UpdateState::Available, d.updates().state());
     TEST_ASSERT_EQUAL(0, d.fakes.updates.downloads);
+    // Waiting for the condition is quiet: no error, no log line on every process().
+    TEST_ASSERT_TRUE(d.failures.empty());
+    TEST_ASSERT_FALSE(d.fakes.log.contains("refusing to install"));
+    // An install by hand is refused too.
+    TEST_ASSERT_FALSE(d.updates().install());
+    d.esp.process();
+    TEST_ASSERT_EQUAL(1, d.failures.size());
+    TEST_ASSERT_EQUAL(UpdateErrorCode::Blocked, d.failures.back().code);
+    d.failures.clear();
     allowed = true;
     d.esp.process();
     TEST_ASSERT_EQUAL(UpdateState::Downloading, d.updates().state());
+    TEST_ASSERT_TRUE(d.failures.empty());
     d.fakes.updates.fail(UpdateErrorCode::DownloadFailed);
     d.esp.process();
     TEST_ASSERT_EQUAL(UpdateMethod::Automatic, d.updates().lastResult().method);
@@ -751,6 +762,97 @@ void test_the_install_policy_installs_when_the_condition_allows()
     d.checkWith(manifest("2.0.0"));
     d.esp.process();
     TEST_ASSERT_EQUAL(2, d.fakes.updates.downloads);
+}
+
+void test_the_install_condition_refuses_an_install_by_hand()
+{
+    Device d;
+    bool heating = true;
+    d.updates().setInstallCondition(
+        [&](std::string& reason)
+        {
+            if (heating)
+            {
+                reason = "heating is on";
+            }
+            return !heating;
+        });
+    d.connect();
+    d.checkWith(manifest("2.0.0"));
+    TEST_ASSERT_EQUAL(InstallPolicy::Notify, d.updates().installPolicy());
+
+    TEST_ASSERT_FALSE(d.updates().install());
+    d.esp.process();
+    TEST_ASSERT_EQUAL(1, d.failures.size());
+    TEST_ASSERT_EQUAL(UpdateErrorCode::Blocked, d.failures.back().code);
+    TEST_ASSERT_EQUAL_STRING("2.0.0", d.failures.back().version.c_str());
+    TEST_ASSERT_EQUAL_STRING("heating is on", d.failures.back().reason.c_str());
+    TEST_ASSERT_EQUAL(UpdateErrorCode::Blocked, d.updates().lastError().code);
+    TEST_ASSERT_EQUAL_STRING("heating is on", d.updates().lastError().reason.c_str());
+    TEST_ASSERT_TRUE(d.fakes.log.contains("refusing to install 2.0.0: heating is on"));
+    // Nothing was downloaded, the update stays available, and a refusal isn't an install
+    // attempt, so the history record is untouched.
+    TEST_ASSERT_EQUAL(0, d.fakes.updates.downloads);
+    TEST_ASSERT_EQUAL(UpdateState::Available, d.updates().state());
+    TEST_ASSERT_EQUAL(UpdateOutcome::None, d.updates().lastResult().outcome);
+
+    // Refused again while it lasts; with the Notify policy nothing installs by itself.
+    TEST_ASSERT_FALSE(d.updates().install());
+    d.esp.process();
+    TEST_ASSERT_EQUAL(2, d.failures.size());
+    heating = false;
+    d.advance(1000);
+    TEST_ASSERT_EQUAL(UpdateState::Available, d.updates().state());
+
+    // Once the condition allows, the same update installs, and an older reason is gone.
+    TEST_ASSERT_TRUE(d.updates().install());
+    TEST_ASSERT_EQUAL(UpdateState::Downloading, d.updates().state());
+    d.esp.process();
+    d.fakes.updates.finishDownload(kSize, imageHash());
+    d.esp.process();
+    d.esp.process();
+    TEST_ASSERT_EQUAL(UpdateState::Restarting, d.updates().state());
+    TEST_ASSERT_EQUAL(UpdateOutcome::Pending, d.updates().lastResult().outcome);
+    TEST_ASSERT_EQUAL(2, d.failures.size());
+}
+
+void test_an_install_condition_without_a_reason_and_a_long_reason()
+{
+    Device d;
+    bool allowed = false;
+    d.updates().setInstallCondition([&] { return allowed; });
+    d.connect();
+    d.checkWith(manifest("2.0.0"));
+    TEST_ASSERT_FALSE(d.updates().install());
+    d.esp.process();
+    TEST_ASSERT_EQUAL(UpdateErrorCode::Blocked, d.failures.back().code);
+    TEST_ASSERT_EQUAL_STRING("", d.failures.back().reason.c_str());
+    TEST_ASSERT_TRUE(
+        d.fakes.log.contains("refusing to install 2.0.0: the install condition doesn't allow it"));
+
+    // A reason is cut to 64 bytes, and one set while allowing is ignored.
+    d.updates().setInstallCondition(
+        [&](std::string& reason)
+        {
+            reason = std::string(100, 'x');
+            return allowed;
+        });
+    TEST_ASSERT_FALSE(d.updates().install());
+    d.esp.process();
+    TEST_ASSERT_EQUAL(UpdateManager::kMaxReasonLength, d.failures.back().reason.size());
+
+    // Removing the condition lets it install.
+    d.updates().setInstallCondition(nullptr);
+    TEST_ASSERT_TRUE(d.updates().install());
+}
+
+void test_an_empty_install_condition_allows()
+{
+    Device d;
+    d.updates().setInstallCondition(std::function<bool()>());
+    d.connect();
+    d.checkWith(manifest("2.0.0"));
+    TEST_ASSERT_TRUE(d.updates().install());
 }
 
 void test_without_restarting_the_installed_version_isnt_offered_again()
@@ -877,6 +979,7 @@ void test_error_codes_have_names()
     TEST_ASSERT_EQUAL_STRING("signature-invalid",
                              espmgr::toString(UpdateErrorCode::SignatureInvalid));
     TEST_ASSERT_EQUAL_STRING("rolled-back", espmgr::toString(UpdateErrorCode::RolledBack));
+    TEST_ASSERT_EQUAL_STRING("blocked", espmgr::toString(UpdateErrorCode::Blocked));
     TEST_ASSERT_EQUAL_STRING("downloading", espmgr::toString(UpdateState::Downloading));
     TEST_ASSERT_EQUAL_STRING("rolled-back", espmgr::toString(UpdateOutcome::RolledBack));
     TEST_ASSERT_EQUAL_STRING("automatic", espmgr::toString(UpdateMethod::Automatic));
@@ -914,6 +1017,9 @@ int main()
     RUN_TEST(test_automatic_checks_are_off_by_default_and_wait_for_the_portal);
     RUN_TEST(test_the_check_interval_has_a_minimum);
     RUN_TEST(test_the_install_policy_installs_when_the_condition_allows);
+    RUN_TEST(test_the_install_condition_refuses_an_install_by_hand);
+    RUN_TEST(test_an_install_condition_without_a_reason_and_a_long_reason);
+    RUN_TEST(test_an_empty_install_condition_allows);
     RUN_TEST(test_without_restarting_the_installed_version_isnt_offered_again);
     RUN_TEST(test_the_portal_waits_for_a_download);
     RUN_TEST(test_new_firmware_is_confirmed_once_connected);

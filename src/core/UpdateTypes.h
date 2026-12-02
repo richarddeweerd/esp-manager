@@ -43,6 +43,10 @@ enum class UpdateErrorCode : uint8_t
     WriteFailed,
     // The new firmware wasn't confirmed, so the bootloader went back to the previous one.
     RolledBack,
+    // The sketch's install condition (setInstallCondition()) refused an install() or the
+    // Owner's Install update; the update stays available. UpdateError::reason says why, if the
+    // sketch gave a reason.
+    Blocked,
 };
 
 // A short code for JSON and logs, such as "hash-mismatch"; "none" for None.
@@ -70,7 +74,7 @@ enum class InstallPolicy : uint8_t
 {
     // Only raise onUpdateAvailable; installing waits for install().
     Notify,
-    // Install it, once the install condition (if any) allows.
+    // Install it, once the install condition (if any) allows; until then it waits quietly.
     Install,
 };
 
@@ -102,6 +106,8 @@ struct UpdateError
     int httpStatus = 0;
     // The version being checked for or installed; empty for a failed check.
     std::string version;
+    // For Blocked: why the install condition refused, as the sketch said it; may be empty.
+    std::string reason;
 };
 
 // How an install attempt ended. Pending: installed, waiting for the new firmware to confirm.

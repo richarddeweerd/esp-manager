@@ -245,6 +245,7 @@
     "automatic": "automatically"
   },
   "updateProblem": "Last problem: {reason}",
+  "updateBlocked": "The device doesn't allow an update right now: {reason}. Try again later.",
   "updateErrors": {
     "server-unreachable": "The update server didn't answer.",
     "http-status": "The update server answered with an error.",
@@ -261,6 +262,7 @@
     "signature-invalid": "The update isn't signed by the device's maker, or not for this channel.",
     "write-failed": "The update couldn't be written.",
     "rolled-back": "The new firmware didn't start properly, so the device went back to the previous one.",
+    "blocked": "The device doesn't allow an update right now. Try again later.",
     "busy": "The device is busy with an update.",
     "none-available": "There's no update to install."
   }

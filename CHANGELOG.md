@@ -4,6 +4,22 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-02
+
+The install condition guards every install, also one the Owner starts.
+
+### Changed
+
+- `setInstallCondition()` now guards every install, not only automatic ones. `install()` and the Owner's *Install update* in the Management Interface are refused while the condition returns false: `install()` returns false, `onUpdateFailed` gets the new `UpdateErrorCode::Blocked` (`"blocked"`), the refusal is logged and the update stays available, so it can be installed once the condition allows. Before, an install by hand skipped the condition. Automatic installs still wait quietly. A refusal isn't an install attempt, so `lastResult()` and the stored history keep the last real one. If your sketch relied on installing by hand past its condition, remove the condition first (`setInstallCondition(nullptr)`).
+
+### Added
+
+- `setInstallCondition([](std::string& reason) { ... })`: a condition that can say why it refuses, such as "heating is on" (at most 64 characters). `UpdateError::reason` carries it, the log records it, `POST /api/updates/install` answers `{"error":"blocked","reason":"…"}`, `GET /api/updates` reports it in `lastError.reason`, and the *Updates* tab shows it. `setInstallCondition(nullptr)` removes a condition.
+
+### Fixed
+
+- `POST /api/updates/install` says why a refusal happened also when the same refusal happened before; it answered `busy` the second time.
+
 ## [0.8.0] - 2026-12-01
 
 Tools and documentation for running firmware updates over the years; no change on the device.
@@ -108,7 +124,8 @@ The first release: connecting, setup from a phone and an optional management pag
 - Examples: `Basic`, and `Button`, which opens the Provisioning Portal on a short press of the BOOT button and starts a Network Reset or Factory Reset when it's held (#20).
 - Hardware interfaces (`WifiDriver`, `Storage`, `Clock`, `HttpServer`, `LogSink`, `System`) with ESP32 implementations, fakes and host unit tests, plus on-device tests and the scripts to build and run them (#3, #28).
 
-[Unreleased]: https://github.com/richarddeweerd/esp-manager/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/richarddeweerd/esp-manager/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/richarddeweerd/esp-manager/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/richarddeweerd/esp-manager/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/richarddeweerd/esp-manager/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/richarddeweerd/esp-manager/compare/v0.5.0...v0.6.0
