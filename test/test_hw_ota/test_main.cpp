@@ -11,13 +11,14 @@
 //      that crashes would.
 //   4. The bootloader has gone back to 2.0.0, which reports the rollback. Then the host uploads
 //      4.0.0 through the Management Interface: a relabelled Manifest is refused, a wrong token
-//      and a wrong client get no answer, and the image arrives with Expect: 100-continue while
-//      the board measures its longest loop() gap. The board installs it and restarts.
+//      and the right one from another of the host's addresses get no answer, and the image arrives
+//      with Expect: 100-continue while the board measures its longest loop() gap. The board
+//      installs it and restarts.
 //   5. 4.0.0 starts pending, from an upload, and confirms once connected.
 //
 // Each boot asks the host:  "ESPMGR-HW OTA <running slot>"
 //                     →     "OTA <boot> <version> <server> <expected slot, or ->"
-// The upload in boot 4 asks:  "ESPMGR-HW UPLOAD <ip>"  →  "UPLOAD TOKEN <port> <token> <size>"
+// The upload in boot 4 asks:  "ESPMGR-HW UPLOAD <ip>"  →  "UPLOAD READY <port>"
 //                              "ESPMGR-HW UPLOAD SEND"  →  "UPLOAD DONE <outcome>"
 // The summary at the end counts the last boot's tests; run-hw-tests.py also counts failures
 // reported by the earlier boots. A failure ends the run in that boot. Needs the min_spiffs.csv
@@ -26,7 +27,6 @@
 #include <EspManager.h>
 #include <Preferences.h>
 #include <WiFi.h>
-#include <WiFiClient.h>
 #include <esp_ota_ops.h>
 #include <esp_system.h>
 #include <unity.h>
@@ -357,9 +357,10 @@ void test_nothing_newer_is_offered_after_the_rollback()
     TEST_ASSERT_TRUE(available.empty());
 }
 
-// The host's side of the upload: refusals, then the token for the real one. Fills `port`,
-// `token` and `size`.
-void askForUploadToken(uint16_t& port, std::string& token, size_t& size)
+// The host's side of the upload up to the image: a relabelled Manifest is refused, the real one
+// opens the upload port, and a wrong token and the right one from another of the host's addresses
+// get no answer. Returns the upload port.
+uint16_t askHostToStartTheUpload()
 {
     TEST_ASSERT_TRUE(esp.management().setPassword(kManagementPassword));
     TEST_ASSERT_TRUE_MESSAGE(processUntil([] { return esp.management().active(); }, 5000),
@@ -367,50 +368,19 @@ void askForUploadToken(uint16_t& port, std::string& token, size_t& size)
     const std::string answer =
         hostlink::ask("ESPMGR-HW UPLOAD " + std::string(WiFi.localIP().toString().c_str()),
                       "UPLOAD ", 60000, idle);
-    unsigned portNumber = 0;
-    char tokenText[40];
-    unsigned long sizeNumber = 0;
-    if (std::sscanf(answer.c_str(), "TOKEN %u %39s %lu", &portNumber, tokenText, &sizeNumber) != 3)
+    unsigned port = 0;
+    if (std::sscanf(answer.c_str(), "READY %u", &port) != 1)
     {
         Serial.printf("the host answered: %s\n", answer.c_str());
         TEST_FAIL_MESSAGE("the host's upload checks failed");
     }
-    port = static_cast<uint16_t>(portNumber);
-    token = tokenText;
-    size = sizeNumber;
+    return static_cast<uint16_t>(port);
 }
 
 void test_an_upload_is_refused_unless_signed_and_from_the_browser_that_asked()
 {
-    uint16_t port = 0;
-    std::string token;
-    size_t size = 0;
-    askForUploadToken(port, token, size);
-    TEST_ASSERT_EQUAL(esp.updates().uploadPort(), port);
-    TEST_ASSERT_EQUAL(UpdateState::Receiving, esp.updates().state());
-
-    // The right token from another address (the board itself) gets no answer either.
-    WiFiClient other;
-    TEST_ASSERT_TRUE_MESSAGE(other.connect(WiFi.localIP(), port, 3000),
-                             "couldn't reach the upload port from the board itself");
-    other.printf("POST /upload?token=%s HTTP/1.1\r\nHost: %s\r\nContent-Length: %u\r\n\r\n",
-                 token.c_str(), WiFi.localIP().toString().c_str(), static_cast<unsigned>(size));
-    token.assign(token.size(), '\0');
-    int answered = 0;
-    const uint32_t start = millis();
-    while (millis() - start < 5000 && other.connected())
-    {
-        while (other.available() > 0)
-        {
-            other.read();
-            ++answered;
-        }
-        idle();
-    }
-    TEST_ASSERT_FALSE_MESSAGE(other.connected(),
-                              "the upload port kept another client's connection");
-    TEST_ASSERT_EQUAL_MESSAGE(0, answered, "the upload port answered another client");
-    other.stop();
+    TEST_ASSERT_EQUAL(esp.updates().uploadPort(), askHostToStartTheUpload());
+    // Still waiting for the image from the address that asked.
     TEST_ASSERT_EQUAL(UpdateState::Receiving, esp.updates().state());
 }
 

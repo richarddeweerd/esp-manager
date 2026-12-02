@@ -347,49 +347,54 @@ class UpdateServer:
                  "downgradeFrom") if key in manifest}
 
     def upload_token(self, ip):
-        """The host side of the fourth boot's upload, up to the token: a relabelled Manifest is
-        refused, the real one gets a port and token, and a wrong token gets no answer. Returns
-        "TOKEN <port> <token> <size>", or what failed."""
+        """The host side of the fourth boot's upload, up to the image: a relabelled Manifest is
+        refused, the real one gets a port and token, and a wrong token, and the right token from
+        another of this host's addresses, get no answer. Returns (answer for the board, port,
+        token): "READY <port>", or "FAIL <what failed>"."""
         url = f"http://{ip}"
         try:
             # Any refusal from the Management Interface gives the challenge.
             status, _, _, challenge = digest_request(url, "GET", "/api/status",
                                                      MANAGEMENT_PASSWORD, 1)
             if status != 200:
-                return f"FAIL /api/status answered {status}"
+                return f"FAIL /api/status answered {status}", None, None
             status, _, body, _ = digest_request(url, "POST", "/api/updates/upload",
                                                 MANAGEMENT_PASSWORD, 2, challenge,
                                                 self.upload_fields("upload-relabelled.json"))
             if status != 409 or json.loads(body or b"{}").get("error") != "signature-invalid":
-                return f"FAIL a relabelled Manifest got {status} {body!r}"
+                return f"FAIL a relabelled Manifest got {status} {body!r}", None, None
             print("==> Upload of a relabelled Manifest refused: signature-invalid", flush=True)
 
             fields = self.upload_fields("upload.json")
             status, _, body, _ = digest_request(url, "POST", "/api/updates/upload",
                                                 MANAGEMENT_PASSWORD, 3, challenge, fields)
             if status != 200:
-                return f"FAIL the upload request got {status} {body!r}"
+                return f"FAIL the upload request got {status} {body!r}", None, None
             answer = json.loads(body)
             port, token = int(answer["port"]), answer["token"]
             if not re.fullmatch(r"[0-9a-f]{32}", token):
-                return "FAIL the token isn't 32 hex digits"
+                return "FAIL the token isn't 32 hex digits", None, None
             print(f"==> Upload port {port}, token received", flush=True)
 
             # A wrong token: the connection is closed without an answer.
             wrong = "0" * 32 if token != "0" * 32 else "1" * 32
-            with socket.create_connection((ip, port), timeout=15) as sock:
-                sock.sendall(f"POST /upload?token={wrong} HTTP/1.1\r\nHost: {ip}:{port}\r\n"
-                             f"Content-Length: {fields['size']}\r\n\r\n".encode())
-                try:
-                    reply = sock.recv(64)
-                except ConnectionResetError:
-                    reply = b""
+            reply = upload_head_only(ip, port, wrong, fields["size"])
             if reply:
-                return f"FAIL a wrong token got an answer: {reply!r}"
+                return f"FAIL a wrong token got an answer: {reply!r}", None, None
             print("==> A wrong token got no answer", flush=True)
-            return f"TOKEN {port} {token} {fields['size']}"
+
+            # The right token from another client: this host's address on its other network.
+            # The board answers it through its gateway, which is this host.
+            other = other_address(ip)
+            if other is None:
+                return "FAIL this host has no second address to send from", None, None
+            reply = upload_head_only(ip, port, token, fields["size"], source=other)
+            if reply:
+                return f"FAIL another client got an answer: {reply!r}", None, None
+            print(f"==> The right token from {other} got no answer", flush=True)
+            return f"READY {port}", port, token
         except (OSError, RuntimeError, ValueError, KeyError, urllib.error.URLError) as error:
-            return f"FAIL request failed: {error}"
+            return f"FAIL request failed: {error}", None, None
 
     def upload_send(self, ip, port, token):
         """Sends the image the way curl does, waiting for 100 Continue. Returns "ok" or what
@@ -551,6 +556,34 @@ def md5(text):
 def digest_fields(header):
     """The fields of a WWW-Authenticate: Digest header."""
     return dict(re.findall(r'(\w+)="?([^",]*)"?', header.split(" ", 1)[1]))
+
+
+def upload_head_only(ip, port, token, size, source=None):
+    """Sends an upload's request line and headers, but no image, and returns what the device
+    answers before it closes the connection (b"" for nothing)."""
+    with socket.create_connection((ip, port), timeout=15,
+                                  source_address=(source, 0) if source else None) as sock:
+        sock.sendall(f"POST /upload?token={token} HTTP/1.1\r\nHost: {ip}:{port}\r\n"
+                     f"Content-Length: {size}\r\n\r\n".encode())
+        try:
+            return sock.recv(64)
+        except ConnectionResetError:
+            return b""
+
+
+def other_address(ip):
+    """This host's address on the network of its default route, when that isn't the one it
+    reaches `ip` from: a second client for the board. None when there's no such address."""
+    def local_towards(target):
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+            try:
+                probe.connect((target, 9))
+                return probe.getsockname()[0]
+            except OSError:
+                return None
+    own = local_towards(ip)
+    other = local_towards("192.0.2.1")
+    return other if other and other != own else None
 
 
 def read_head(sock):
@@ -758,14 +791,10 @@ def run(conn, ssid, password, ssid_b, switcher, updates, timeout_s):
                     answer = "UPLOAD DONE " + (updates.upload_send(*upload) if upload else
                                                "no token")
                 else:
-                    reply = updates.upload_token(ip_or_send)
-                    if reply.startswith("TOKEN "):
-                        _, port, token, _ = reply.split(" ")
-                        upload = (ip_or_send, int(port), token)
+                    reply, port, token = updates.upload_token(ip_or_send)
+                    upload = (ip_or_send, port, token) if port else None
                     answer = "UPLOAD " + reply
-                # The token stays out of the log.
-                shown = answer.split(" ")[:3] if answer.startswith("UPLOAD TOKEN ") else [answer]
-                print(f"==> {' '.join(shown)}", flush=True)
+                print(f"==> {answer}", flush=True)
                 conn.write(f"{answer}\n".encode())
             elif (match := RESULT.match(line)):
                 results.append(match.groupdict())
