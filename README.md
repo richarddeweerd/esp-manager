@@ -538,7 +538,7 @@ This writes `stable.json` next to the image; put both in the server folder. Use 
 - **Your own server**: certificates are checked against the public certificate authorities that Arduino-ESP32 ships, or only against `setRootCa(pem)` for a private one (not copied either). `addHeader("Authorization", "Bearer …")` sends a header with every request, up to 4; header values are never logged or shown. Redirects are followed, up to 3, and only to `https://`. [docs/update-server.md](docs/update-server.md) shows how to set up an Update Server, also behind a reverse proxy that handles HTTPS, how to prepare and publish each release, and what a server of your own must do: the Manifest format, the Signed Statement and how to check a signature. A ready-made server as a Docker image is [esp-manager-server](https://github.com/richarddeweerd/esp-manager-server).
 - **Unsigned images**: without a Public Key every install is refused (`Unsigned`). `allowUnsigned()` installs unsigned images while you develop, still checking the SHA-256, and logs a warning at `begin()`. Don't ship it. With a Public Key set, every Manifest must carry a valid `manifestSignature`.
 
-The Management Interface gets an **Updates** tab once a server is set: the installed and available version with its notes, *Check for updates*, *Install update*, the progress and the last update. `esp.updates().ownerCanEdit()` (before `begin()`, after your own settings, which become the defaults) adds an **Updates** Section to the [Settings](#settings), where the Owner can change automatic checks, the interval in hours, the policy and the channel; `editableInManagement()` shows it in the Management Interface too. It uses the keys `upd-auto`, `upd-hours`, `upd-policy` and `upd-channel`.
+The Management Interface gets an **Updates** tab once a server is set or [uploads](#installing-from-a-file) are allowed: the installed and available version with its notes, *Check for updates*, *Install update*, the progress and the last update. `esp.updates().ownerCanEdit()` (before `begin()`, after your own settings, which become the defaults) adds an **Updates** Section to the [Settings](#settings), where the Owner can change automatic checks, the interval in hours, the policy and the channel; `editableInManagement()` shows it in the Management Interface too. It uses the keys `upd-auto`, `upd-hours`, `upd-policy` and `upd-channel`.
 
 A sketch that never calls `esp.updates()` doesn't carry any of this, and confirms new firmware at once, as the platform does by itself.
 
@@ -562,6 +562,21 @@ Only devices that run exactly 1.1.0 or 1.1.1 and call `allowDowngrade()` are off
 A downgrade follows the install policy like any update, raises the same events, and confirms or rolls back the same way. `available().downgrade` and `lastResult().downgrade` are true for one, and the Management Interface shows *Downgrade to 1.0.3* with a warning and an *Install downgrade* button.
 
 The older firmware reads what the newer one stored. Your own data is yours to handle. EspManager's Settings and update record fall back to defaults for values the older firmware doesn't understand, but its Saved Networks don't: if the newer firmware stored them in a newer format, the older one can't read them, and the Provisioning Portal opens as on a new device. The [CHANGELOG](CHANGELOG.md) marks every change to EspManager's storage formats; don't downgrade across one.
+
+#### Installing from a file
+
+The Owner can also install a release from a file, for a device without an Update Server, one that can't reach it, or a release you sent them. The sketch opts in, before `begin()`:
+
+```cpp
+esp.updates().allowUpload();        // Install from file on the Updates tab
+esp.updates().setUploadPort(8080);  // the default; 1024 to 65535
+```
+
+It works with or without `setServer()`, needs `esp.management().enable()` for the page, and needs the Public Key and the partition table like any update. On the **Updates** tab the Owner taps *Install from file* and picks the two files of a release: the `firmware.bin` and the Manifest `sign-firmware.py` wrote for it (`stable.json`, or the device's own channel). The page shows the version and notes, and *Install update* sends it.
+
+An uploaded release goes through the same checks as one from the server, all before the first byte of the image arrives: the `manifestSignature` for the device's channel, a newer version (or a downgrade both sides agreed to), `minimumVersion`, the install condition, room in the other slot, memory and two OTA slots. A refusal shows in the page, `not-newer` for a version that isn't newer. Then the image is hashed as it arrives and must match the signed `size` and `sha256`, and the new firmware starts pending and confirms or rolls back the same way. The same events are raised, with `UpdateState::Receiving` in place of `Downloading`, and `lastResult().method` is `UpdateMethod::Upload`. A failed upload leaves the running firmware alone, and an update the server offered stays available.
+
+How it travels: the page first sends the Manifest's fields to `POST /api/updates/upload` (behind the Management Interface's login). The device answers with the upload port and a one-time token, valid for 60 seconds and only from the same address, and the page then sends the image to `http://<device>:<port>/upload?token=<token>`. The device receives it in the background, so `loop()` keeps running. Anything else on the upload port is closed without an answer, and the port is open only while an upload is expected. So the Owner's browser must reach the device directly: a Management Interface reached through a reverse proxy or a single forwarded port can't reach the upload port, and the page says so. A script can do the same two steps, with Digest authentication and the header `X-Requested-With: EspManager` on the first, and `curl --data-binary @firmware.bin "http://<device>:8080/upload?token=<token>"` for the second.
 
 ### Branding
 
@@ -598,7 +613,7 @@ The pages fetch these from `GET /api/ui`, `GET /custom.css` and `GET /logo`, whi
 - [DeviceName](examples/DeviceName): the device's own name prefix, so each board is `lamp-` plus its MAC digits, and a WPA2 password for the Provisioning Portal's access point.
 - [Settings](examples/Settings): your own settings in two Sections, with validation, a password, some marked for the Management Interface, and `onSettingChanged`.
 - [NetworkTime](examples/NetworkTime): Network Time with the Owner's time zone, editable in both web pages, printing the local time every minute.
-- [Updates](examples/Updates): firmware updates from your own server, checked once a day and installed by the Owner from the Management Interface, with the progress printed. Needs the `min_spiffs.csv` partition table.
+- [Updates](examples/Updates): firmware updates from your own server, checked once a day and installed by the Owner from the Management Interface, or installed from a file the Owner picks there, with the progress printed. Needs the `min_spiffs.csv` partition table.
 - [Branding](examples/Branding): a title, an SVG logo, a fixed light theme and a teal accent in your own CSS, on both web pages.
 - [Diagnostics](examples/Diagnostics): a log handler printing the library's lines in its own format, and every minute the status, with why the device last started, and the Connection History.
 - [Button](examples/Button): the board's BOOT button opens the Provisioning Portal on a short press, starts a Network Reset when held for 5 seconds and a Factory Reset when held for 10, acting when it's let go. It's polled from `loop()` without `delay()`, and the serial monitor says what letting go will do. Build with `-D BUTTON_PIN=<n>` for another pin.
@@ -619,6 +634,7 @@ The pages fetch these from `GET /api/ui`, `GET /custom.css` and `GET /logo`, whi
 - Moving and removing Saved Networks, saving Settings, and on the Management Interface adding a network, restarting and the resets, need a header that only the device's own pages send, so another web site can't make the Owner's browser do them.
 - Passwords, password-type Settings included, never appear in the logs, the status or any page the device serves. They never reach a log handler either.
 - Firmware updates come only over HTTPS and are only installed when signed with your Signing Key, which never goes on the device. Keep it off your repository and your build server's logs. The keys in this repository's `test/keys/` are public and only for its tests. [Firmware update security](docs/update-security.md) explains what the signature and HTTPS each protect, how to keep and change the Signing Key, and how certificate expiry and root changes affect devices over the years.
+- An image installed from a file travels over plain HTTP like the rest of the Management Interface, but it's held to the same signature as one from your Update Server, so a changed or relabelled file is refused. Only the browser that asked for the one-time token can send it.
 - An update can't brick a device by failing to start: until new firmware is confirmed, a restart goes back to the previous one. It does run whatever you signed, so a firmware that starts and connects but breaks something else stays.
 - The Connection History holds the names of the networks the device joined or tried. The Management Interface shows it behind its login; the Provisioning Portal doesn't serve it.
 

@@ -17,7 +17,9 @@ The access point is switched back to the first name when the run ends.
 For a test that updates itself (test_hw_ota), scripts/build-hw-tests.sh leaves its app image in
 app/<test>.bin next to the flash image. The script then serves signed Manifests and that image
 over HTTPS on port 8443, with the test-only keys in test/keys/, and tells each boot which version
-it is. The board must reach this host as 10.42.0.1, the address in the test certificate.
+it is. The board must reach this host as 10.42.0.1, the address in the test certificate. In its
+fourth boot the board asks the script to upload a signed 4.0.0 through the Management Interface,
+as the Owner's browser would (the test sets the management password this script uses).
 
 With ESPMGR_UPDATE_SERVER set to an esp-manager-server binary (or a folder holding
 esp-manager-server-linux-<arch>), the releases go through a real Update Server instead: the script
@@ -41,6 +43,7 @@ import subprocess
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
 
@@ -231,9 +234,11 @@ class UpdateServer:
     """The host side of test/test_hw_ota: serves the Manifests and the test's own app image as
     the update, and tells each boot which version it runs (see the test for the four boots)."""
 
-    # The version each boot runs, and the version stable.json offers it.
+    # The version each boot runs, and the version stable.json offers it. The fifth runs the 4.0.0
+    # the fourth was sent by upload.
     BOOTS = {1: ("1.0.0", "2.0.0"), 2: ("2.0.0", "3.0.0"), 3: ("3.0.0", "3.0.0"),
-             4: ("2.0.0", "2.0.0")}
+             4: ("2.0.0", "2.0.0"), 5: ("4.0.0", "4.0.0")}
+    UPLOADED = "4.0.0"
     OTHER = {"app0": "app1", "app1": "app0"}
 
     def __init__(self, image, server_binary=None):
@@ -261,6 +266,9 @@ class UpdateServer:
         with open(other, "wb") as file:
             file.write(image)
         self.sign(other, "9.0.0", "tampered.json", channel="tampered")
+        # What the fourth boot is sent from a file, and the same relabelled.
+        self.sign(firmware, self.UPLOADED, "upload.json")
+        self.sign(firmware, self.UPLOADED, "upload-relabelled.json", change={"version": "5.0.0"})
 
         handler_class = QuietHandler
         if self.backend is not None:
@@ -311,11 +319,11 @@ class UpdateServer:
         if self.boot == 1:
             self.first_slot = slot
             expected = "-"
-        elif self.boot == 3:
+        elif self.boot in (3, 5):
             expected = self.first_slot
         else:
             expected = self.OTHER.get(self.first_slot, "?")
-        running, offered = self.BOOTS.get(self.boot, self.BOOTS[4])
+        running, offered = self.BOOTS.get(self.boot, self.BOOTS[5])
         firmware = os.path.join(self.folder, "firmware.bin")
         self.sign(firmware, offered, "stable.json")
         if self.backend is None:
@@ -330,6 +338,83 @@ class UpdateServer:
             raise RuntimeError(f"esp-manager-server refused {offered} for {product}: {answer}")
         print(f"==> Uploaded {offered} to esp-manager-server as {product}/stable", flush=True)
         return f"{self.boot} {running} https://{UPDATE_ADDRESS}:{UPDATE_PORT}/{product}/ {expected}"
+
+    def upload_fields(self, name):
+        with open(os.path.join(self.folder, name), encoding="utf-8") as file:
+            manifest = json.load(file)
+        return {key: str(manifest[key]) for key in
+                ("version", "size", "sha256", "manifestSignature", "notes", "minimumVersion",
+                 "downgradeFrom") if key in manifest}
+
+    def upload_token(self, ip):
+        """The host side of the fourth boot's upload, up to the token: a relabelled Manifest is
+        refused, the real one gets a port and token, and a wrong token gets no answer. Returns
+        "TOKEN <port> <token> <size>", or what failed."""
+        url = f"http://{ip}"
+        try:
+            # Any refusal from the Management Interface gives the challenge.
+            status, _, _, challenge = digest_request(url, "GET", "/api/status",
+                                                     MANAGEMENT_PASSWORD, 1)
+            if status != 200:
+                return f"FAIL /api/status answered {status}"
+            status, _, body, _ = digest_request(url, "POST", "/api/updates/upload",
+                                                MANAGEMENT_PASSWORD, 2, challenge,
+                                                self.upload_fields("upload-relabelled.json"))
+            if status != 409 or json.loads(body or b"{}").get("error") != "signature-invalid":
+                return f"FAIL a relabelled Manifest got {status} {body!r}"
+            print("==> Upload of a relabelled Manifest refused: signature-invalid", flush=True)
+
+            fields = self.upload_fields("upload.json")
+            status, _, body, _ = digest_request(url, "POST", "/api/updates/upload",
+                                                MANAGEMENT_PASSWORD, 3, challenge, fields)
+            if status != 200:
+                return f"FAIL the upload request got {status} {body!r}"
+            answer = json.loads(body)
+            port, token = int(answer["port"]), answer["token"]
+            if not re.fullmatch(r"[0-9a-f]{32}", token):
+                return "FAIL the token isn't 32 hex digits"
+            print(f"==> Upload port {port}, token received", flush=True)
+
+            # A wrong token: the connection is closed without an answer.
+            wrong = "0" * 32 if token != "0" * 32 else "1" * 32
+            with socket.create_connection((ip, port), timeout=15) as sock:
+                sock.sendall(f"POST /upload?token={wrong} HTTP/1.1\r\nHost: {ip}:{port}\r\n"
+                             f"Content-Length: {fields['size']}\r\n\r\n".encode())
+                try:
+                    reply = sock.recv(64)
+                except ConnectionResetError:
+                    reply = b""
+            if reply:
+                return f"FAIL a wrong token got an answer: {reply!r}"
+            print("==> A wrong token got no answer", flush=True)
+            return f"TOKEN {port} {token} {fields['size']}"
+        except (OSError, RuntimeError, ValueError, KeyError, urllib.error.URLError) as error:
+            return f"FAIL request failed: {error}"
+
+    def upload_send(self, ip, port, token):
+        """Sends the image the way curl does, waiting for 100 Continue. Returns "ok" or what
+        failed."""
+        with open(os.path.join(self.folder, "firmware.bin"), "rb") as file:
+            image = file.read()
+        try:
+            with socket.create_connection((ip, port), timeout=30) as sock:
+                sock.sendall(f"POST /upload?token={token} HTTP/1.1\r\nHost: {ip}:{port}\r\n"
+                             f"Content-Type: application/octet-stream\r\n"
+                             f"Content-Length: {len(image)}\r\nExpect: 100-continue\r\n\r\n"
+                             .encode())
+                head = read_head(sock)
+                if not head.startswith(b"HTTP/1.1 100"):
+                    return f"expected 100 Continue, got {head[:40]!r}"
+                start = time.monotonic()
+                sock.sendall(image)
+                head = read_head(sock)
+                elapsed = time.monotonic() - start
+            if not head.startswith(b"HTTP/1.1 200"):
+                return f"the upload got {head.splitlines()[0] if head else b'no answer'!r}"
+            print(f"==> Uploaded {len(image)} bytes in {elapsed:.1f} s", flush=True)
+            return "ok"
+        except OSError as error:
+            return f"the upload failed: {error}"
 
     def stop(self):
         if self.server is not None:
@@ -468,9 +553,27 @@ def digest_fields(header):
     return dict(re.findall(r'(\w+)="?([^",]*)"?', header.split(" ", 1)[1]))
 
 
+def read_head(sock):
+    """Reads an HTTP answer's status line and headers (and whatever follows in the same
+    packets); b"" when the connection closes first."""
+    data = b""
+    while b"\r\n\r\n" not in data:
+        chunk = sock.recv(1024)
+        if not chunk:
+            return data
+        data += chunk
+    return data
+
+
 def digest_get(url, path, password, count, challenge=None):
-    """GET `path` with Digest credentials (qop=auth). Asks for a challenge first unless one is
-    given. Returns (status, headers, body, challenge)."""
+    """GET `path` with Digest credentials; see digest_request()."""
+    return digest_request(url, "GET", path, password, count, challenge)
+
+
+def digest_request(url, method, path, password, count, challenge=None, fields=None):
+    """`method` `path` with Digest credentials (qop=auth), POSTing `fields` as a form with the
+    Management Interface's X-Requested-With. Asks for a challenge first unless one is given.
+    Returns (status, headers, body, challenge)."""
     if challenge is None:
         try:
             urllib.request.urlopen(url + path, timeout=5)
@@ -482,17 +585,23 @@ def digest_get(url, path, password, count, challenge=None):
     nc = f"{count:08x}"
     cnonce = "72696721"
     ha1 = md5(f"{MANAGEMENT_USER}:{challenge['realm']}:{password}")
-    ha2 = md5(f"GET:{path}")
+    ha2 = md5(f"{method}:{path}")
     response = md5(f"{ha1}:{challenge['nonce']}:{nc}:{cnonce}:auth:{ha2}")
     header = (f'Digest username="{MANAGEMENT_USER}", realm="{challenge["realm"]}", '
               f'nonce="{challenge["nonce"]}", uri="{path}", algorithm=MD5, qop=auth, nc={nc}, '
               f'cnonce="{cnonce}", response="{response}"')
-    request = urllib.request.Request(url + path, headers={"Authorization": header})
+    headers = {"Authorization": header}
+    data = None
+    if fields is not None:
+        data = urllib.parse.urlencode(fields).encode()
+        headers["X-Requested-With"] = "EspManager"
+        headers["Content-Type"] = "application/x-www-form-urlencoded"
+    request = urllib.request.Request(url + path, data=data, headers=headers, method=method)
     try:
-        with urllib.request.urlopen(request, timeout=5) as answer:
+        with urllib.request.urlopen(request, timeout=10) as answer:
             return answer.status, answer.headers, answer.read(), challenge
     except urllib.error.HTTPError as error:
-        return error.code, error.headers, b"", challenge
+        return error.code, error.headers, error.read(), challenge
 
 
 def management_checks(ip, hostname):
@@ -580,6 +689,7 @@ def run(conn, ssid, password, ssid_b, switcher, updates, timeout_s):
     summary = None
     answered = False
     reset_sent = False
+    upload = None
     start = time.monotonic()
     buffer = b""
     while time.monotonic() - start < timeout_s:
@@ -639,6 +749,23 @@ def run(conn, ssid, password, ssid_b, switcher, updates, timeout_s):
                 else:
                     answer = "OTA " + updates.next_boot(line.split(" ", 2)[2])
                 print(f"==> {answer}", flush=True)
+                conn.write(f"{answer}\n".encode())
+            elif line.startswith("ESPMGR-HW UPLOAD "):
+                ip_or_send = line.split(" ", 2)[2]
+                if updates is None:
+                    answer = "UPLOAD FAIL no update server"
+                elif ip_or_send == "SEND":
+                    answer = "UPLOAD DONE " + (updates.upload_send(*upload) if upload else
+                                               "no token")
+                else:
+                    reply = updates.upload_token(ip_or_send)
+                    if reply.startswith("TOKEN "):
+                        _, port, token, _ = reply.split(" ")
+                        upload = (ip_or_send, int(port), token)
+                    answer = "UPLOAD " + reply
+                # The token stays out of the log.
+                shown = answer.split(" ")[:3] if answer.startswith("UPLOAD TOKEN ") else [answer]
+                print(f"==> {' '.join(shown)}", flush=True)
                 conn.write(f"{answer}\n".encode())
             elif (match := RESULT.match(line)):
                 results.append(match.groupdict())

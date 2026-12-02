@@ -1,5 +1,6 @@
 // Firmware updates: the device checks the Update Server once a day, the Owner sees the update in
 // the Management Interface's Updates tab, and installs it there; the sketch prints the progress.
+// The Owner can also install a signed release from a file (Install from file on the same tab).
 //
 // Needs two app slots of about 1.9 MB, because the HTTPS client doesn't fit the default ones:
 //   PlatformIO:  board_build.partitions = min_spiffs.csv
@@ -42,13 +43,16 @@ void setup()
         .setAutoCheck(true)  // about a minute after connecting, then every 24 hours
         .ownerCanEdit()      // the Owner may change the checks, the policy and the channel
         .editableInManagement();
+    // Install from file: the Owner picks firmware.bin and its stable.json. It's checked like a
+    // download from the server; the image goes to port 8080 (setUploadPort() to change it).
+    esp.updates().allowUpload();
     esp.management().enable();  // the Updates tab; a password is set in the Provisioning Portal
 
     esp.onUpdateAvailable([](const espmgr::UpdateInfo& info)
                           { Serial.printf("Version %s is available.\n", info.version.c_str()); });
     esp.onUpdateProgress(
         [](const espmgr::UpdateProgress& progress)
-        { Serial.printf("Downloading: %u%%\n", static_cast<unsigned>(progress.percent)); });
+        { Serial.printf("Receiving: %u%%\n", static_cast<unsigned>(progress.percent)); });
     esp.onUpdateCompleted([](const espmgr::UpdateInfo& info)
                           { Serial.printf("Installed %s, restarting.\n", info.version.c_str()); });
     esp.onUpdateFailed([](const espmgr::UpdateError& error)
