@@ -127,6 +127,8 @@ HttpRequest Esp32HttpServer::currentRequest() const
     request.path = toStd(server_->uri());
     const IPAddress local = server_->client().localIP();
     request.localIp = Ipv4Address(local[0], local[1], local[2], local[3]);
+    const IPAddress remote = server_->client().remoteIP();
+    request.remoteIp = Ipv4Address(remote[0], remote[1], remote[2], remote[3]);
     for (int i = 0; i < server_->args(); ++i)
     {
         request.args.emplace_back(toStd(server_->argName(i)), toStd(server_->arg(i)));

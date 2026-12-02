@@ -178,7 +178,7 @@ void test_check_and_install_from_the_page()
             R"("available":{"version":"2.0.0","notes":"Better","size":1000,"downgrade":false})"));
     TEST_ASSERT_EQUAL_INT(200, d.post("/api/updates/install").status);
     TEST_ASSERT_EQUAL(UpdateState::Downloading, d.esp.updates().state());
-    d.fakes.updates.receive(500);
+    d.fakes.updates.progress(500);
     d.fakes.clock.advance(300);
     d.esp.process();
     TEST_ASSERT_TRUE(has(d.get("/api/updates").body, R"("state":"downloading","progress":50)"));

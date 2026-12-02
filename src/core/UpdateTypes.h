@@ -30,7 +30,7 @@ enum class UpdateErrorCode : uint8_t
     // No Public Key was set and allowUnsigned() wasn't called, or the Manifest has no
     // manifestSignature.
     Unsigned,
-    // The download broke off.
+    // The download or upload broke off, or an upload didn't start in time.
     DownloadFailed,
     // The image's size differs from the Manifest's.
     SizeMismatch,
@@ -60,13 +60,16 @@ enum class UpdateState : uint8_t
     // A newer version, or a downgrade the device allows, was found and can be installed.
     Available,
     Downloading,
+    // An image uploaded from the Management Interface is arriving.
+    Receiving,
     Verifying,
     Installing,
     // Installed; the device restarts in a moment.
     Restarting,
 };
 
-// "idle", "checking", "available", "downloading", "verifying", "installing" or "restarting".
+// "idle", "checking", "available", "downloading", "receiving", "verifying", "installing" or
+// "restarting".
 const char* toString(UpdateState state);
 
 // How to act on an update a check finds.
@@ -127,9 +130,11 @@ enum class UpdateMethod : uint8_t
 {
     Manual,
     Automatic,
+    // The Owner uploaded the image in the Management Interface.
+    Upload,
 };
 
-// "manual" or "automatic".
+// "manual", "automatic" or "upload".
 const char* toString(UpdateMethod method);
 
 // The most recent install attempt, kept across restarts (F17.11).

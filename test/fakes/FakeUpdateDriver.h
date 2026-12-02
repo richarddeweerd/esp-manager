@@ -9,7 +9,7 @@ namespace espmgr
 {
 
 // An UpdateDriver that records what the core asks for. Jobs stay Running until the test calls
-// finishFetch(), receive(), finishDownload() or fail(). A fake signature is the signed digest
+// finishFetch(), progress(), finishDownload() or fail(). A fake signature is the signed digest
 // itself, so signFor() makes a Manifest's manifestSignature without a real key.
 class FakeUpdateDriver : public UpdateDriver
 {
@@ -39,6 +39,22 @@ public:
         job = Status{JobState::Running, UpdateErrorCode::None, 0, 0};
         downloading = true;
         ++downloads;
+        return true;
+    }
+
+    bool receive(uint16_t port, const std::string& token, Ipv4Address client, size_t size) override
+    {
+        if (job.state == JobState::Running || !receiveSucceeds)
+        {
+            return false;
+        }
+        receivePort = port;
+        receiveToken = token;
+        receiveClient = client;
+        downloadSize = size;
+        job = Status{JobState::Running, UpdateErrorCode::None, 0, 0};
+        downloading = true;
+        ++receives;
         return true;
     }
 
@@ -117,7 +133,8 @@ public:
         job.bytes = text.size();
     }
 
-    void receive(size_t bytes)
+    // Bytes of a download or an upload have arrived.
+    void progress(size_t bytes)
     {
         job.bytes = bytes;
     }
@@ -146,6 +163,11 @@ public:
     Sha256 hash{};
     int fetches = 0;
     int downloads = 0;
+    int receives = 0;
+    uint16_t receivePort = 0;
+    std::string receiveToken;
+    Ipv4Address receiveClient;
+    bool receiveSucceeds = true;
     int aborts = 0;
     int verifications = 0;
     std::string verifiedKey;
