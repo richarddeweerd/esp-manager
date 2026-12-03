@@ -195,6 +195,8 @@
   "keepPassword": "Leave empty to keep the stored password.",
   "noSelection": "Choose…",
   "time": "Time",
+  "networkTime": "Network time",
+  "networkTimeHint": "Sets the device's clock from time servers on the internet.",
   "timeZone": "Time zone",
   "daylightSaving": "Daylight saving time",
   "daylightSavingHint": "Untick to keep the standard time all year.",

@@ -456,7 +456,7 @@ if (esp.ntp().synchronised())
 - **Events**: `esp.onTimeSynced()` after each sync, with `info.first` set for the first one since start-up; `esp.onTimeSyncFailed()` when no server answers within 30 s. It keeps trying, and says so at most once an hour (once per interval).
 - **Status**: `esp.status().time` and the Management Interface's Status tab show whether it's synchronised, the local time, the time zone, the last sync and the server, with a *Synchronise now* button. Once synchronised, *Recent events* show the time they happened.
 
-The Owner can pick the time zone instead:
+The Owner can pick the time zone instead, and switch Network Time on or off:
 
 ```cpp
 esp.ntp().ownerCanEdit();          // before begin(), like a Setting
@@ -464,7 +464,7 @@ esp.ntp().ownerCanEditServers();   // and the first two servers, optional
 esp.ntp().editableInManagement();  // also in the Management Interface
 ```
 
-This adds a **Time** Section to the [Settings](#settings), with every named zone of the time zone database to choose from, the phone's own zone already selected, and a *Daylight saving time* checkbox for zones that have it. Unticked, the zone keeps its standard time all year. The Owner's choice overrides `setTimezone()`, until a Settings Reset brings yours back; `esp.ntp().zone()` and `dst()` say what they picked. The Section uses the keys `time-zone`, `time-dst`, `time-posix`, `time-server` and `time-fallback`, so don't declare Settings with those.
+This adds a **Time** Section to the [Settings](#settings). It starts with a *Network time* checkbox, ticked when your sketch called `enable()`: the Owner can turn syncing on or off, and their choice overrides `enable()` and `disable()` until a Settings Reset brings yours back. A choice that matches your sketch isn't kept as an override, so it follows your sketch, also after a firmware update that changes it. `esp.ntp().enabled()` says what's in effect. Then comes every named zone of the time zone database to choose from, the phone's own zone already selected, and a *Daylight saving time* checkbox for zones that have it. Unticked, the zone keeps its standard time all year. The Owner's choice overrides `setTimezone()`, until a Settings Reset brings yours back; `esp.ntp().zone()` and `dst()` say what they picked. The Section uses the keys `time-enabled`, `time-zone`, `time-dst`, `time-posix`, `time-server` and `time-fallback`, so don't declare Settings with those.
 
 ### Firmware updates
 

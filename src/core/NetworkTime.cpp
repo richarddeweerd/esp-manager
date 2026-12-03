@@ -36,29 +36,56 @@ NetworkTime::NetworkTime(TimeDriver& driver, Clock& clock, const WifiConnection&
 
 NetworkTime& NetworkTime::enable()
 {
-    if (!enabled_)
+    wanted_ = true;
+    if (enabledSetting_ != nullptr)
     {
-        enabled_ = true;
-        // The next process() starts syncing if the station is connected.
-        wasConnected_ = false;
+        enabledSetting_->followDefault(true);
     }
+    applyEnabled();
     return *this;
 }
 
 NetworkTime& NetworkTime::disable()
 {
-    if (enabled_)
+    wanted_ = false;
+    if (enabledSetting_ != nullptr)
     {
-        enabled_ = false;
-        watching_ = false;
-        if (started_)
-        {
-            driver_.stop();
-            started_ = false;
-            log_.info("time", "stopped syncing");
-        }
+        enabledSetting_->followDefault(false);
     }
+    applyEnabled();
     return *this;
+}
+
+void NetworkTime::applyEnabled()
+{
+    const bool want = enabledSetting_ != nullptr ? enabledSetting_->value() : wanted_;
+    if (want && !enabled_)
+    {
+        start();
+    }
+    else if (!want && enabled_)
+    {
+        stop();
+    }
+}
+
+void NetworkTime::start()
+{
+    enabled_ = true;
+    // The next process() starts syncing if the station is connected.
+    wasConnected_ = false;
+}
+
+void NetworkTime::stop()
+{
+    enabled_ = false;
+    watching_ = false;
+    if (started_)
+    {
+        driver_.stop();
+        started_ = false;
+        log_.info("time", "stopped syncing");
+    }
 }
 
 bool NetworkTime::validName(const std::string& name, const char* what) const
@@ -175,6 +202,7 @@ NetworkTime& NetworkTime::ownerCanEdit()
         return *this;
     }
     SettingsSection& section = settings_.section(kSectionTitle);
+    enabledSetting_ = &section.addCheckbox(kEnabledKey, "Network time", wanted_);
     zoneSetting_ = &section.addText(kZoneKey, "Time zone").maxLength(kMaxNameLength);
     dstSetting_ = &section.addCheckbox(kDstKey, "Daylight saving time", true);
     posixSetting_ = &section.addText(kPosixKey, "POSIX time zone")
@@ -231,9 +259,12 @@ NetworkTime& NetworkTime::editableInManagement()
             setting->editableInManagement();
         }
     }
-    if (dstSetting_ != nullptr)
+    for (CheckboxSetting* setting : {enabledSetting_, dstSetting_})
     {
-        dstSetting_->editableInManagement();
+        if (setting != nullptr)
+        {
+            setting->editableInManagement();
+        }
     }
     return *this;
 }
@@ -261,7 +292,13 @@ std::vector<std::string> NetworkTime::activeServers() const
 
 void NetworkTime::settingChanged(const Setting& setting)
 {
-    if (&setting == posixSetting_)
+    if (&setting == enabledSetting_)
+    {
+        log_.info("time", "the Owner turned Network Time %s",
+                  enabledSetting_->value() ? "on" : "off");
+        applyEnabled();
+    }
+    else if (&setting == posixSetting_)
     {
         applyTimezone();
     }
@@ -324,11 +361,12 @@ std::string NetworkTime::server() const
 void NetworkTime::begin()
 {
     begun_ = true;
-    // The Owner's zone has just been loaded with the Settings.
+    // The Owner's zone and on/off choice have just been loaded with the Settings.
     if (ownerZone())
     {
         applyTimezone();
     }
+    applyEnabled();
 }
 
 void NetworkTime::startDriver()
