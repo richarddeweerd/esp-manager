@@ -45,10 +45,18 @@ const S = {
   restartingTo: "",
   updateNote: "",
   updateConfirm: false,
+  // Install from file (ADR 0010): the sheet, { manifest, image, names, error, busy } once files are
+  // picked; the image on its way to the device, { version, sent, total, done }, kept until the
+  // device has moved on from receiving it; and whether the install under way came from a file.
+  fileSheet: null,
+  sending: null,
+  fromFile: false,
 };
 
 // The update states in which the device is working on something.
-const UPDATE_ACTIVE = ["checking", "downloading", "verifying", "installing", "restarting"];
+const UPDATE_ACTIVE = ["checking", "downloading", "receiving", "verifying", "installing", "restarting"];
+// The ones that show the progress screen.
+const UPDATE_INSTALLING = ["downloading", "receiving", "verifying", "installing", "restarting"];
 
 // What the Device tab can do: [request, strings key, whether it erases something].
 const ACTIONS = {
@@ -98,7 +106,8 @@ async function runAction(key) {
   render();
 }
 
-const typing = () => S.netSheet || S.tab === "settings";
+// Drawing again would also lose a file picker that's open.
+const typing = () => S.netSheet || S.fileSheet || S.tab === "settings";
 
 // Keeps the Updates tab current: every second while the device is busy or restarting, every
 // five seconds otherwise, and not at all once the Owner leaves the tab.
@@ -115,13 +124,15 @@ async function pollUpdates() {
         S.restartingTo = "";
         S.status = await getJson("/api/status");
       } else if (u.state === "restarting") S.restartingTo = u.available.version;
+      if (S.sending && S.sending.done && u.state !== "receiving") S.sending = null;
+      if (!S.sending && !S.restartingTo && !UPDATE_ACTIVE.includes(u.state)) S.fromFile = false;
       S.updates = u;
     } catch (error) {
       // While restarting, the device is away for a moment.
     }
     if (loop !== updatesLoop) return;
-    if (S.tab === "updates" && !S.updateConfirm) render();
-    const busy = S.restartingTo || (S.updates && UPDATE_ACTIVE.includes(S.updates.state));
+    if (S.tab === "updates" && !S.updateConfirm && !S.fileSheet) render();
+    const busy = S.sending || S.restartingTo || (S.updates && UPDATE_ACTIVE.includes(S.updates.state));
     await new Promise((resolve) => setTimeout(resolve, busy ? 1000 : 5000));
   }
 }
@@ -143,6 +154,124 @@ async function updateRequest(kind) {
   }
   S.updateBusy = "";
   pollUpdates();
+}
+
+// --- Install from file ---
+
+// Reads the files the Owner picked: one .bin and the .json Manifest that came with it. The page
+// refuses what it can see itself; the device checks the rest.
+async function pickFiles(fileList) {
+  const files = Array.from(fileList);
+  const E = STRINGS.fileErrors;
+  const sheet = { manifest: null, image: null, names: files.map((f) => f.name), error: "", busy: false };
+  const jsons = files.filter((f) => /\.json$/i.test(f.name));
+  const bins = files.filter((f) => /\.bin$/i.test(f.name));
+  if (jsons.length > 1 || bins.length > 1) sheet.error = E.tooMany;
+  else if (!jsons.length) sheet.error = E.noManifest;
+  if (sheet.error) return sheet;
+  sheet.manifest = await readManifest(jsons[0]);
+  if (!sheet.manifest) sheet.error = E.unreadable;
+  else if (!bins.length) sheet.error = E.noImage;
+  else if (bins[0].size !== sheet.manifest.size) sheet.error = E.sizeMismatch;
+  else sheet.image = bins[0];
+  return sheet;
+}
+
+// The Manifest's fields, or null if it isn't one. Its url is ignored: the image is the .bin.
+async function readManifest(file) {
+  if (file.size > 4096) return null;
+  let m;
+  try {
+    m = JSON.parse(await file.text());
+  } catch (error) {
+    return null;
+  }
+  const text = (key) => m[key] === undefined || typeof m[key] === "string";
+  if (!m || typeof m !== "object" || typeof m.version !== "string" || !m.version ||
+      !Number.isInteger(m.size) || m.size <= 0 || typeof m.sha256 !== "string" ||
+      !/^[0-9a-f]{64}$/.test(m.sha256) ||
+      !["manifestSignature", "minimumVersion", "downgradeFrom", "notes"].every(text)) return null;
+  return m;
+}
+
+// The fields of POST /api/updates/upload: the signed ones exactly as in the Manifest.
+function manifestFields(m) {
+  const fields = { version: m.version, size: String(m.size), sha256: m.sha256, notes: m.notes || "" };
+  for (const key of ["manifestSignature", "minimumVersion", "downgradeFrom"]) {
+    if (m[key]) fields[key] = m[key];
+  }
+  return fields;
+}
+
+// What an upload's error code means; most are the same as for an update from the server.
+function uploadErrorText(code, reason) {
+  return STRINGS.uploadErrors[code] || updateErrorText(code, reason);
+}
+
+// Asks the device to take the image, then sends it to the port and token it answers with.
+async function installFromFile() {
+  const sheet = S.fileSheet;
+  sheet.busy = true;
+  sheet.error = "";
+  render();
+  let answer;
+  try {
+    answer = await postForm("/api/updates/upload", manifestFields(sheet.manifest));
+  } catch (error) {
+    answer = null;
+  }
+  if (!answer || !answer.ok) {
+    sheet.busy = false;
+    sheet.error = answer ? uploadErrorText(answer.data.error, answer.data.reason)
+      : STRINGS.errors.unreachableManagement;
+    if (S.fileSheet === sheet) render();
+    return;
+  }
+  S.fileSheet = null;
+  S.updateError = "";
+  S.updateNote = "";
+  S.fromFile = true;
+  S.sending = { version: sheet.manifest.version, sent: 0, total: sheet.image.size };
+  render();
+  sendImage(sheet.image, answer.data.port, answer.data.token);
+  pollUpdates();
+}
+
+// XMLHttpRequest rather than fetch, for the upload's progress. The device answers once every
+// byte is written; then it verifies, installs and restarts, which pollUpdates() follows.
+function sendImage(image, port, token) {
+  const request = new XMLHttpRequest();
+  request.open("POST", `${location.protocol}//${location.hostname}:${port}/upload?token=${encodeURIComponent(token)}`);
+  request.setRequestHeader("Content-Type", "application/octet-stream");
+  request.upload.onprogress = (event) => {
+    if (!S.sending) return;
+    S.sending.sent = event.loaded;
+    if (S.tab === "updates" && !S.fileSheet) render();
+  };
+  request.onload = () => {
+    if (request.status === 200) {
+      // Every byte is written; the device verifies and installs it next.
+      if (S.sending) S.sending.done = true;
+    } else {
+      S.sending = null;
+      let code = "download-failed";
+      try {
+        code = JSON.parse(request.responseText).error || code;
+      } catch (error) {
+        // No answer to read.
+      }
+      S.updateError = uploadErrorText(code);
+    }
+    render();
+  };
+  request.onerror = () => {
+    // Nothing got through: most likely a proxy in between, or the port is blocked.
+    const nothing = !S.sending || S.sending.sent === 0;
+    S.sending = null;
+    S.updateError = nothing ? STRINGS.uploadUnreachable : uploadErrorText("download-failed");
+    render();
+  };
+  request.send(image);
 }
 
 async function syncNow() {
@@ -334,28 +463,39 @@ function timeRows(t) {
 
 // The Updates tab's progress: each step done, running or still to come.
 function updateSteps(u) {
-  const order = ["downloading", "verifying", "installing", "restarting"];
-  const current = S.restartingTo ? 3 : order.indexOf(u.state);
+  const first = S.fromFile || u.state === "receiving" ? "receiving" : "downloading";
+  const order = [first, "verifying", "installing", "restarting"];
+  const current = S.sending ? (S.sending.done ? 1 : 0) : S.restartingTo ? 3 : Math.max(0, order.indexOf(u.state));
+  // While the browser sends the image, its own count may be ahead of the device's last answer.
+  const sent = S.sending && S.sending.total
+    ? Math.min(99, Math.floor((S.sending.sent * 100) / S.sending.total)) : 0;
+  const progress = Math.max(sent, u.state === first ? u.progress : 0);
   const steps = order.map((step, i) => {
     const mark = i < current ? "✓" : i === current ? "…" : "";
-    const extra = step === "downloading" && i === current ? ` ${u.progress}%` : "";
+    const extra = i === 0 && i === current ? ` ${progress}%` : "";
     return `<div class="row"><span class="name">${esc(STRINGS.updateSteps[step])}${extra}</span>
       <span class="${i < current ? "ok" : "muted"}">${mark}</span></div>`;
   }).join("");
-  const percent = current === 0 ? u.progress : 100;
-  return `<h3>${esc(u.available.version ? `${u.installed} → ${u.available.version}` : STRINGS.updates)}</h3>
+  const percent = current === 0 ? progress : 100;
+  const version = S.sending ? S.sending.version : u.available.version;
+  return `<h3>${esc(version ? `${u.installed} → ${version}` : STRINGS.updates)}</h3>
     <div class="progress" role="progressbar" aria-valuenow="${percent}" aria-valuemin="0" aria-valuemax="100">
       <i style="width:${percent}%"></i></div>
     <div class="rows">${steps}</div><p class="note">${esc(STRINGS.doNotPowerOff)}</p>`;
 }
 
+// Whether the device has an Update Server; without one, only Install from file is offered.
+const hasServer = () => Boolean(S.status && S.status.update && S.status.update.configured);
+
 function updateRows(u) {
-  const rows = [
-    [STRINGS.installedVersion, u.installed || "–"],
-    [STRINGS.updateChannel, u.channel],
-    [STRINGS.autoCheck, u.autoCheck ? STRINGS.everyHours.replace("{hours}", u.intervalHours) : STRINGS.off],
-    [STRINGS.whenFound, STRINGS.policies[u.policy] || u.policy],
-  ];
+  const rows = [[STRINGS.installedVersion, u.installed || "–"]];
+  if (hasServer()) {
+    rows.push(
+      [STRINGS.updateChannel, u.channel],
+      [STRINGS.autoCheck, u.autoCheck ? STRINGS.everyHours.replace("{hours}", u.intervalHours) : STRINGS.off],
+      [STRINGS.whenFound, STRINGS.policies[u.policy] || u.policy],
+    );
+  }
   return `<div class="rows"><dl class="kv">${rows.map(([label, value]) =>
     `<dt>${esc(label)}</dt><dd>${esc(value)}</dd>`).join("")}</dl></div>`;
 }
@@ -434,7 +574,7 @@ const tabs = {
   updates() {
     const u = S.updates;
     if (!u) return `<p class="muted">${esc(STRINGS.loading)}</p>`;
-    const installing = S.restartingTo || ["downloading", "verifying", "installing", "restarting"].includes(u.state);
+    const installing = S.sending || S.restartingTo || UPDATE_INSTALLING.includes(u.state);
     if (installing) return updateSteps(u);
     const checking = u.state === "checking" || S.updateBusy === "check";
     let found = "";
@@ -453,9 +593,11 @@ const tabs = {
       : u.lastError.code !== "none" && STRINGS.updateErrors[u.lastError.code]
         ? STRINGS.updateProblem.replace("{reason}", updateErrorText(u.lastError.code, u.lastError.reason)) : "";
     const note = S.updateNote ? `<p class="muted">✓ ${esc(S.updateNote)}</p>` : "";
-    return `${note}${found}
-      <button class="btn secondary block" data-update="check" ${checking || S.updateBusy ? "disabled" : ""}>
-        ${esc(checking ? STRINGS.checkingUpdates : STRINGS.checkForUpdates)}</button>
+    const check = hasServer() ? `<button class="btn secondary block" data-update="check" ${checking || S.updateBusy ? "disabled" : ""}>
+        ${esc(checking ? STRINGS.checkingUpdates : STRINGS.checkForUpdates)}</button>` : "";
+    const file = u.upload ? `<button class="btn secondary block" data-file="open" ${checking || S.updateBusy ? "disabled" : ""}>
+        ${esc(STRINGS.installFromFile)}</button>` : "";
+    return `${note}${found}${check}${file}
       ${problem ? `<p class="error">${esc(problem)}</p>` : ""}
       <h3>${esc(STRINGS.updates)}</h3>${updateRows(u)}${lastUpdate(u.last)}`;
   },
@@ -481,8 +623,8 @@ const tabs = {
 // The Settings tab is there only when the Developer marked a Setting for this site.
 function visibleTabs() {
   const settings = S.settings && S.settings.sections.length ? [["settings", "☰", STRINGS.settings]] : [];
-  const updates = S.status && S.status.update && S.status.update.configured
-    ? [["updates", "⟳", STRINGS.updates]] : [];
+  const update = S.status && S.status.update;
+  const updates = update && (update.configured || update.upload) ? [["updates", "⟳", STRINGS.updates]] : [];
   return [["wifi", "📶", STRINGS.wifi], ["status", "ⓘ", STRINGS.status], ...settings, ...updates,
     ["device", "⚙", STRINGS.device]];
 }
@@ -515,8 +657,36 @@ function networkSheet() {
 }
 
 // The bottom sheet for the Device tab's action: confirm first, then what happened.
+// Install from file: pick the two files, see what they hold, install.
+function fileSheet() {
+  const f = S.fileSheet;
+  const m = f.manifest;
+  const installed = S.updates ? S.updates.installed : "";
+  let picked = "";
+  if (m && !f.error) {
+    const down = (m.downgradeFrom || "").split(",").includes(installed);
+    picked = `<div class="hero"><div class="sub">${esc(STRINGS.fromFile)}</div>
+      <div class="big">${esc(`${installed} → ${m.version}`)}</div></div>
+      ${down ? `<p class="error">${esc(STRINGS.downgradeWarning)}</p>` : ""}
+      ${m.notes ? `<p class="notes">${esc(m.notes)}</p>` : ""}
+      <p class="lead">${esc(STRINGS.fileInstallLead.replace("{version}", m.version))}</p>`;
+  }
+  const names = f.names && f.names.length
+    ? `<p class="muted hint">${f.names.map(esc).join(" · ")}</p>` : "";
+  const ready = m && f.image && !f.busy;
+  return `<div class="scrim" data-sheet="${f.busy ? "" : "cancel"}"><div class="sheet" role="dialog" aria-modal="true">
+    <div class="grab"></div><h2>${esc(STRINGS.installFromFile)}</h2>
+    <p class="lead">${esc(STRINGS.fileLead)}</p>
+    <label class="btn secondary block picker">${esc(STRINGS.chooseFiles)}
+      <input type="file" multiple accept=".bin,.json" aria-label="${esc(STRINGS.chooseFiles)}" data-files ${f.busy ? "disabled" : ""}></label>
+    ${names}${picked}${f.error ? `<p class="error">${esc(f.error)}</p>` : ""}
+    <div class="foot"><button class="btn block" data-file="install" ${ready ? "" : "disabled"}>${esc(STRINGS.installUpdate)}</button>
+      <button class="btn secondary block" data-sheet="cancel" ${f.busy ? "disabled" : ""}>${esc(STRINGS.cancel)}</button></div></div></div>`;
+}
+
 function sheet() {
   if (S.netSheet) return networkSheet();
+  if (S.fileSheet) return fileSheet();
   if (S.updateConfirm && S.updates) {
     const { version, downgrade } = S.updates.available;
     const button = downgrade ? STRINGS.installDowngrade : STRINGS.installUpdate;
@@ -587,6 +757,7 @@ app.addEventListener("click", (event) => {
       S.action = null;
       S.netSheet = null;
       S.updateConfirm = false;
+      S.fileSheet = null;
       render();
     }
     return;
@@ -599,6 +770,15 @@ app.addEventListener("click", (event) => {
   }
   if (event.target.closest("[data-save-settings]")) {
     saveSettings();
+    return;
+  }
+  const file = event.target.closest("[data-file]");
+  if (file) {
+    if (file.dataset.file === "open") {
+      S.fileSheet = { manifest: null, image: null, names: [], error: "", busy: false };
+      S.updateError = "";
+      render();
+    } else if (S.fileSheet && S.fileSheet.image) installFromFile();
     return;
   }
   const update = event.target.closest("[data-update]");
@@ -660,6 +840,16 @@ app.addEventListener("click", (event) => {
   }
   render();
   window.scrollTo(0, 0);
+});
+
+app.addEventListener("change", async (event) => {
+  if (!event.target.matches("[data-files]") || !S.fileSheet) return;
+  const sheet = await pickFiles(event.target.files);
+  // The Owner may have closed the sheet meanwhile.
+  if (S.fileSheet) {
+    S.fileSheet = sheet;
+    render();
+  }
 });
 
 app.addEventListener("keydown", (event) => {

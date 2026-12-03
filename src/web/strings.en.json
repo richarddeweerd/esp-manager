@@ -226,6 +226,7 @@
   "downgradeWarning": "This is an older version. Settings saved by the newer firmware may not be understood by the older one.",
   "downgradeConfirm": "The device downloads {version}, an older version, checks it and restarts with it. It's offline for a moment while it restarts.",
   "updateSteps": {
+    "receiving": "Uploading",
     "downloading": "Downloading",
     "verifying": "Verifying",
     "installing": "Installing",
@@ -242,7 +243,8 @@
   },
   "methods": {
     "manual": "by hand",
-    "automatic": "automatically"
+    "automatic": "automatically",
+    "upload": "from a file"
   },
   "updateProblem": "Last problem: {reason}",
   "updateBlocked": "The device doesn't allow an update right now: {reason}. Try again later.",
@@ -265,5 +267,28 @@
     "blocked": "The device doesn't allow an update right now. Try again later.",
     "busy": "The device is busy with an update.",
     "none-available": "There's no update to install."
-  }
+  },
+  "installFromFile": "Install from file",
+  "fileLead": "Pick the firmware (.bin) and its description (.json) that came with it. You can pick both at once.",
+  "chooseFiles": "Choose files",
+  "fromFile": "From the file",
+  "fileInstallLead": "The device checks {version}, installs it and restarts with it. Keep this page open until the upload is done.",
+  "fileErrors": {
+    "noImage": "Pick the firmware (.bin) as well.",
+    "noManifest": "Pick the firmware's description (.json) as well.",
+    "tooMany": "Pick one .bin and one .json file.",
+    "unreadable": "The .json file isn't a description of a firmware.",
+    "sizeMismatch": "The firmware doesn't match its description: the sizes differ."
+  },
+  "uploadErrors": {
+    "manifest-invalid": "The description (.json) isn't valid.",
+    "not-newer": "This version isn't newer than the installed one.",
+    "busy": "The device is busy with another update. Try again in a moment.",
+    "download-failed": "The upload broke off.",
+    "size-mismatch": "The device received the wrong number of bytes.",
+    "hash-mismatch": "The firmware doesn't match its description: it's damaged, or it's another file.",
+    "write-failed": "The firmware couldn't be written. Is it a firmware for this device?",
+    "signature-invalid": "The firmware isn't signed by the device's maker, or was signed for another update channel."
+  },
+  "uploadUnreachable": "The page couldn't reach the device's upload port. Open this page at the device's own address, not through a proxy, and try again."
 }
