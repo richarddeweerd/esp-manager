@@ -234,7 +234,11 @@ public:
     // Whether a download, upload or install is running; the Provisioning Portal waits for it.
     virtual bool busy() const;
 
-    // Used by EspManager.
+private:
+    friend class EspManager;
+
+    // --- Driven by EspManager ---
+
     // The platform's driver, from esp.updates(). Without one at begin(), pending firmware is
     // confirmed at once, as the platform does by itself.
     void attach(UpdateDriver& driver);
@@ -253,7 +257,6 @@ public:
     // The answer to GET /api/updates.
     void writeJson(JsonWriter& json) const;
 
-private:
     // What a Manifest offers compared with the installed version.
     enum class Offer : uint8_t
     {

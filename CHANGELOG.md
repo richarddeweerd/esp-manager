@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- `esp.disconnect()` and `esp.reconnect()` (#58): leave the network and stay `Idle` without retrying, until `reconnect()` or a network the Owner sets up in the Provisioning Portal. `onDisconnected(None)` follows if the device was connected; the time doesn't count towards `setOpenAfterFailingFor()`, and `waitForConnection()` returns `false` at once meanwhile.
+- README *Versioning*: what the public API covers from `1.0.0` on.
 - `scripts/build-examples-arduino.sh` builds every example with `arduino-cli` and Arduino-ESP32 3.3.12, the version PlatformIO builds with, using the *Minimal SPIFFS* partition scheme for the update example; CI runs it for the three boards (#59).
 - The Time Section from `esp.ntp().ownerCanEdit()` starts with a *Network time* checkbox (key `time-enabled`), so the Owner can switch Network Time on or off. It's ticked when the sketch called `enable()`; an Owner's different choice overrides `enable()`/`disable()` until a Settings Reset. `esp.ntp().enabled()` reports what's in effect (#60, US18.9.1).
 - `esp.onNetworksChanged()`: the Saved Networks changed, from the sketch, either web site, a Network Reset or a Factory Reset. Not called when the list loads at `begin()`, or for a change that leaves it as it was (#55, US12.2.3).
@@ -13,6 +15,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Changed
 
+- The members `EspManager` drives are no longer public (#58): `begin()`, `process()`, `start()`/`stop()` on `esp.portal()`, `settingChanged()`, `esp.settings().check()`/`missingRequired()`/`apply()`/`reset()`/`load()`, `esp.networks().load()`, `esp.connectionHistory().record…()`, `esp.management().addRoute()`, and `attach()`/`addRoutes()`/`writeStatus()`/`writeJson()` on `esp.updates()`. Use `esp.startPortal()`, `esp.stopPortal()` and `esp.settingsReset()` instead; calling `esp.portal().start()` skipped the wait for a running update.
+- The setters on `esp.portal()` and `esp.ui()` that check nothing (`setTimeout()`, `setRestartOnTimeout()`, `setOpenAfterFailingFor()`, `setCaptivePortal()`, `setMinSignal()`, `setTheme()`, `setCss()`) return the object, so calls can be chained.
 - Picking an open network in the Provisioning Portal shows the network screen (with the address option) before connecting, instead of connecting at once.
 
 ### Fixed

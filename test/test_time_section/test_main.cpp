@@ -4,6 +4,7 @@
 #include <DigestClient.h>
 #include <EspManager.h>
 #include <FakePlatform.h>
+#include <SettingsTestAccess.h>
 #include <unity.h>
 
 #include <cstdio>
@@ -47,7 +48,7 @@ struct Device
     // Stores values as the web pages would, and lets the events through.
     void apply(std::vector<std::pair<std::string, std::string>> fields)
     {
-        TEST_ASSERT_TRUE(esp.settings().apply(fields).empty());
+        TEST_ASSERT_TRUE(espmgr::SettingsTestAccess::apply(esp.settings(), fields).empty());
         esp.process();
     }
 
@@ -206,7 +207,8 @@ void test_an_invalid_posix_string_is_refused()
     Device d(fakes);
     d.esp.ntp().ownerCanEdit();
     d.connect();
-    const auto problems = d.esp.settings().apply({{"time-posix", "CET-1\x01"}});
+    const auto problems =
+        espmgr::SettingsTestAccess::apply(d.esp.settings(), {{"time-posix", "CET-1\x01"}});
     TEST_ASSERT_EQUAL_UINT(1, problems.size());
     TEST_ASSERT_EQUAL_STRING("time-posix", problems[0].key.c_str());
     TEST_ASSERT_EQUAL_STRING("UTC0", d.esp.ntp().timezone().c_str());
@@ -227,7 +229,8 @@ void test_the_owners_servers_replace_the_first_two()
     TEST_ASSERT_EQUAL_STRING("ntp.example.com", fakes.time.servers[1].c_str());
     TEST_ASSERT_EQUAL_STRING("time.cloudflare.com", fakes.time.servers[2].c_str());
 
-    const auto problems = d.esp.settings().apply({{"time-server", "has space"}});
+    const auto problems =
+        espmgr::SettingsTestAccess::apply(d.esp.settings(), {{"time-server", "has space"}});
     TEST_ASSERT_EQUAL_UINT(1, problems.size());
 
     d.apply({{"time-server", ""}, {"time-fallback", ""}});

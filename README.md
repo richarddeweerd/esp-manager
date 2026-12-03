@@ -119,7 +119,7 @@ Calls on `esp` live in the `EspManager` class (`src/EspManager.h`); everything e
 
 `begin()` loads the Saved Networks and returns at once; connecting happens in `process()`. The connection state, `esp.state()`, is one of:
 
-- `Idle`: there's no Saved Network.
+- `Idle`: there's no Saved Network, or the sketch called `disconnect()`.
 - `Connecting`: an attempt is under way.
 - `Connected`: connected, with an IP address.
 - `Waiting`: waiting to try again after a failure or a lost connection.
@@ -148,7 +148,17 @@ if (!esp.waitForConnection(10000))  // keeps calling process(); up to 10 s
 }
 ```
 
-`waitForConnection()` returns `true` as soon as the device is connected, and `false` after the timeout, or at once if there's no Saved Network.
+`waitForConnection()` returns `true` as soon as the device is connected, and `false` after the timeout, or at once if there's no Saved Network or the sketch called `disconnect()`.
+
+To be off the network for a while, to save power between measurements for example, disconnect on purpose:
+
+```cpp
+esp.disconnect();  // leave the network and stay Idle, without retrying
+// …
+esp.reconnect();   // connect to the Saved Networks again, from the next process()
+```
+
+`disconnect()` reports `onDisconnected` with `None` if the device was connected. The Saved Networks stay, saving one doesn't connect, and the time doesn't count towards `esp.portal().setOpenAfterFailingFor()`. A network the Owner sets up in the Provisioning Portal ends it. It isn't stored: after a restart the device connects as usual.
 
 ### Saved Networks
 
@@ -641,6 +651,17 @@ The pages fetch these from `GET /api/ui`, `GET /custom.css` and `GET /logo`, whi
 - An image installed from a file travels over plain HTTP like the rest of the Management Interface, but it's held to the same signature as one from your Update Server, so a changed or relabelled file is refused. Only the browser that asked for the one-time token can send it.
 - An update can't brick a device by failing to start: until new firmware is confirmed, a restart goes back to the previous one. It does run whatever you signed, so a firmware that starts and connects but breaks something else stays.
 - The Connection History holds the names of the networks the device joined or tried. The Management Interface shows it behind its login; the Provisioning Portal doesn't serve it.
+
+## Versioning
+
+The library follows [semantic versioning](https://semver.org/). From `1.0.0` on, a minor or patch release doesn't break sketches. The public API is what `EspManager.h` declares on `EspManager` and what its functions return and take: `esp.portal()`, `esp.networks()`, `esp.settings()` and the others, the Settings, events and status types, and their constants.
+
+Not part of it, and free to change in any release:
+
+- Headers under `core/`, `platform/` or `web/` included on their own, and anything in them that `EspManager` doesn't hand out.
+- The hardware interfaces in `Platform` and the `EspManager(Platform&)` constructor, which exist for the tests.
+- The web pages and the HTTP routes under `/api/`, which serve the built-in pages. Their JSON may change with the pages.
+- Log lines and the exact texts of `toString()`.
 
 ## Development
 

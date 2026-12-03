@@ -62,29 +62,34 @@ bool ProvisioningPortal::setPassword(const std::string& password)
     return true;
 }
 
-void ProvisioningPortal::setTimeout(uint32_t ms)
+ProvisioningPortal& ProvisioningPortal::setTimeout(uint32_t ms)
 {
     timeoutMs_ = ms;
+    return *this;
 }
 
-void ProvisioningPortal::setRestartOnTimeout(bool restart)
+ProvisioningPortal& ProvisioningPortal::setRestartOnTimeout(bool restart)
 {
     restartOnTimeout_ = restart;
+    return *this;
 }
 
-void ProvisioningPortal::setOpenAfterFailingFor(uint32_t ms)
+ProvisioningPortal& ProvisioningPortal::setOpenAfterFailingFor(uint32_t ms)
 {
     openAfterFailingMs_ = ms;
+    return *this;
 }
 
-void ProvisioningPortal::setCaptivePortal(bool enabled)
+ProvisioningPortal& ProvisioningPortal::setCaptivePortal(bool enabled)
 {
     captivePortal_ = enabled;
+    return *this;
 }
 
-void ProvisioningPortal::setMinSignal(int8_t dbm)
+ProvisioningPortal& ProvisioningPortal::setMinSignal(int8_t dbm)
 {
     minSignalDbm_ = dbm;
+    return *this;
 }
 
 void ProvisioningPortal::begin()

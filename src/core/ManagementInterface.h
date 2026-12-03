@@ -108,19 +108,7 @@ public:
     // 8 to 63 printable ASCII characters.
     static bool isValidPassword(const std::string& password);
 
-    // --- For other parts ---
-
     using RouteHandler = std::function<void(const HttpRequest&, HttpServer&)>;
-    // Adds a route behind the password, for a part that only exists in some sketches (firmware
-    // updates). With `action`, a request must also carry `X-Requested-With: EspManager`, like
-    // the Device tab's buttons. Call it before begin(). `name` is for the log.
-    void addRoute(HttpMethod method, const std::string& path, bool action, const char* name,
-                  RouteHandler handler);
-
-    // --- Driven by EspManager ---
-
-    void begin();
-    void process();
 
     // True while it answers requests.
     bool active() const
@@ -129,6 +117,19 @@ public:
     }
 
 private:
+    friend class EspManager;
+    friend class UpdateManager;
+
+    // Adds a route behind the password, for a part that only exists in some sketches (firmware
+    // updates). With `action`, a request must also carry `X-Requested-With: EspManager`, like
+    // the Device tab's buttons. Call it before begin(). `name` is for the log.
+    void addRoute(HttpMethod method, const std::string& path, bool action, const char* name,
+                  RouteHandler handler);
+
+    // Driven by EspManager.
+    void begin();
+    void process();
+
     void registerRoutes();
     // True if `request` carries the Owner's credentials. Otherwise answers it with the 401
     // challenge itself.

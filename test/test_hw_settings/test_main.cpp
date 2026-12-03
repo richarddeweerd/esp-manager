@@ -25,6 +25,20 @@ using espmgr::SelectSetting;
 using espmgr::Settings;
 using espmgr::TextSetting;
 
+namespace espmgr
+{
+
+// Times Settings::load(), which only esp.begin() may call.
+struct SettingsTestAccess
+{
+    static void load(Settings& settings)
+    {
+        settings.load();
+    }
+};
+
+}  // namespace espmgr
+
 namespace
 {
 
@@ -136,7 +150,7 @@ void test_measures_32_settings()
     const uint32_t declared = ESP.getFreeHeap();
 
     const uint32_t start = micros();
-    esp.settings().load();
+    espmgr::SettingsTestAccess::load(esp.settings());
     const uint32_t readUs = micros() - start;
     const uint32_t loaded = ESP.getFreeHeap();
 

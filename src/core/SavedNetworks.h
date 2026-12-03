@@ -82,10 +82,12 @@ public:
         return networks_;
     }
 
-    // Reads the stored list. Called by begin().
+private:
+    friend class EspManager;
+
+    // Reads the stored list. Called by esp.begin().
     void load();
 
-private:
     // Numbers the networks by their place, stores them and, if that worked, keeps them and
     // raises networksChanged when they differ from before.
     bool store(std::vector<SavedNetwork> updated);

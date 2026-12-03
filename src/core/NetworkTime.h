@@ -132,13 +132,15 @@ public:
     // The server that answered last; empty before the first answer.
     std::string server() const;
 
-    // Used by EspManager.
+private:
+    friend class EspManager;
+
+    // Driven by EspManager.
     void begin();
     void process();
     // Applies a change to one of the Time Section's Settings.
     void settingChanged(const Setting& setting);
 
-private:
     bool validName(const std::string& name, const char* what) const;
     void startDriver();
     // The servers in use: the Developer's, with the Owner's in the first two places.
