@@ -103,7 +103,11 @@ bool SavedNetworks::clear()
     {
         return false;
     }
-    networks_.clear();
+    if (!networks_.empty())
+    {
+        networks_.clear();
+        events_.raiseNetworksChanged();
+    }
     return true;
 }
 
@@ -137,7 +141,12 @@ bool SavedNetworks::store(std::vector<SavedNetwork> updated)
     {
         return false;
     }
+    const bool changed = updated != networks_;
     networks_ = std::move(updated);
+    if (changed)
+    {
+        events_.raiseNetworksChanged();
+    }
     return true;
 }
 

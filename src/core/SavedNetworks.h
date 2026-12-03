@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/Events.h"
 #include "core/Logger.h"
 #include "core/SavedNetwork.h"
 #include "core/SavedNetworkStore.h"
@@ -16,6 +17,10 @@ namespace espmgr
 //
 // The list is in the Owner's priority order: the first network in range is used. Each network's
 // `priority` is its place in the list (0 for the first), kept up to date by every change.
+//
+// Every change that alters the stored list raises networksChanged (US12.2.3), whoever made it:
+// the sketch, either web site or clear(). Saving a network unchanged, moving one to where it
+// already is and load() raise nothing.
 class SavedNetworks
 {
 public:
@@ -24,7 +29,8 @@ public:
     // The highest limit setMaxNetworks() accepts.
     static constexpr size_t kMaxNetworksLimit = 20;
 
-    SavedNetworks(SavedNetworkStore& store, Logger& log) : store_(store), log_(log)
+    SavedNetworks(SavedNetworkStore& store, Events& events, Logger& log)
+        : store_(store), events_(events), log_(log)
     {
     }
 
@@ -80,12 +86,14 @@ public:
     void load();
 
 private:
-    // Numbers the networks by their place, stores them and, if that worked, keeps them.
+    // Numbers the networks by their place, stores them and, if that worked, keeps them and
+    // raises networksChanged when they differ from before.
     bool store(std::vector<SavedNetwork> updated);
     // Where the network with this SSID is, or count() if there is none.
     size_t find(const std::string& ssid) const;
 
     SavedNetworkStore& store_;
+    Events& events_;
     Logger& log_;
     std::vector<SavedNetwork> networks_;
     size_t max_ = kDefaultMaxNetworks;

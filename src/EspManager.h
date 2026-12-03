@@ -194,6 +194,11 @@ public:
     // A Setting has a new value, from a web page, the sketch or a Settings Reset. Called once per
     // Setting that changed; not when values load at begin(), or when a value is saved unchanged.
     EspManager& onSettingChanged(std::function<void(const Setting&)> listener);
+    // The Saved Networks changed: one was added, updated, removed or moved, from a web page or
+    // the sketch, or a Network Reset or Factory Reset cleared them (US12.2.3). Read the new list
+    // with networks(). Not called when they load at begin(), or for a change that leaves the
+    // list as it was.
+    EspManager& onNetworksChanged(std::function<void()> listener);
     // Network Time synchronised the clock; `first` is set for the first time since start-up
     // (US18.7.1, US18.7.3).
     EspManager& onTimeSynced(std::function<void(const TimeSyncInfo&)> listener);
@@ -230,7 +235,7 @@ private:
     ConnectionHistory history_{platform_.clock, log_};
     Settings settings_{platform_.storage, events_, log_};
     SavedNetworkStore store_{platform_.storage, log_};
-    SavedNetworks networks_{store_, log_};
+    SavedNetworks networks_{store_, events_, log_};
     NetworkScanner scanner_{platform_.wifi, platform_.clock, log_};
     WifiConnection connection_{platform_.wifi, platform_.clock, scanner_, networks_, events_, log_};
     NetworkTime time_{platform_.time, platform_.clock, connection_, settings_, events_, log_};

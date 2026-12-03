@@ -1,6 +1,6 @@
 // Several Saved Networks in the Owner's order (US05.2.1-US05.2.5): the limit, where a new
 // network goes, removing and moving, which one the device connects to, and the list as both web
-// sites show and change it.
+// sites show and change it, and onNetworksChanged (US12.2.3).
 
 #include <DigestClient.h>
 #include <EspManager.h>
@@ -558,6 +558,155 @@ void test_portal_puts_a_tested_network_on_top()
     TEST_ASSERT_EQUAL_STRING("C,A,B", d.order().c_str());
 }
 
+// --- onNetworksChanged (US12.2.3) ---
+
+namespace
+{
+
+// Counts onNetworksChanged calls and keeps the order each one saw.
+struct Changes
+{
+    explicit Changes(Device& d) : device(d)
+    {
+        d.esp.onNetworksChanged(
+            [this]
+            {
+                ++count;
+                seen.push_back(device.order());
+            });
+    }
+
+    Device& device;
+    int count = 0;
+    std::vector<std::string> seen;
+
+    // Delivers what's queued and returns how many calls it made.
+    int deliver()
+    {
+        const int before = count;
+        device.esp.process();
+        return count - before;
+    }
+};
+
+}  // namespace
+
+void test_sketch_changes_raise_networks_changed_once_each()
+{
+    FakePlatform fakes;
+    Device d(fakes);
+    Changes changes(d);
+    d.save({"A"});
+    d.esp.begin();
+    TEST_ASSERT_EQUAL_INT(1, changes.deliver());
+    TEST_ASSERT_EQUAL_STRING("A", changes.seen.back().c_str());
+
+    d.save({"B"});
+    TEST_ASSERT_EQUAL_INT(1, changes.deliver());
+    TEST_ASSERT_EQUAL_STRING("B,A", changes.seen.back().c_str());
+
+    TEST_ASSERT_TRUE(d.esp.networks().save("A", "another password"));
+    TEST_ASSERT_EQUAL_INT(1, changes.deliver());
+
+    TEST_ASSERT_TRUE(d.esp.networks().move("A", 0));
+    TEST_ASSERT_EQUAL_INT(1, changes.deliver());
+    TEST_ASSERT_EQUAL_STRING("A,B", changes.seen.back().c_str());
+
+    TEST_ASSERT_TRUE(d.esp.networks().remove("B"));
+    TEST_ASSERT_EQUAL_INT(1, changes.deliver());
+    TEST_ASSERT_EQUAL_STRING("A", changes.seen.back().c_str());
+}
+
+void test_changes_that_leave_the_list_as_it_was_raise_nothing()
+{
+    FakePlatform fakes;
+    Device d(fakes);
+    d.save({"B", "A"});
+    d.esp.begin();
+    Changes changes(d);
+    d.esp.process();
+    changes.count = 0;
+
+    TEST_ASSERT_TRUE(d.esp.networks().save("A", password("A")));
+    TEST_ASSERT_TRUE(d.esp.networks().move("A", 0));
+    TEST_ASSERT_FALSE(d.esp.networks().remove("C"));
+    TEST_ASSERT_FALSE(d.esp.networks().save("C", "short"));
+    fakes.storage.writable = false;
+    TEST_ASSERT_FALSE(d.esp.networks().remove("A"));
+    TEST_ASSERT_EQUAL_INT(0, changes.deliver());
+}
+
+void test_loading_at_begin_raises_nothing()
+{
+    FakePlatform fakes;
+    {
+        Device first(fakes);
+        first.save({"A"});
+    }
+    Device d(fakes);
+    Changes changes(d);
+    d.esp.begin();
+    TEST_ASSERT_EQUAL_INT(0, changes.deliver());
+    TEST_ASSERT_EQUAL_size_t(1, d.esp.networks().count());
+}
+
+void test_web_changes_raise_networks_changed()
+{
+    FakePlatform fakes;
+    Managed d(fakes, {"A"});
+    Changes changes(d);
+    d.manage(HttpMethod::Post, "/api/networks/add", {{"ssid", "B"}, {"password", password("B")}});
+    TEST_ASSERT_EQUAL_INT(1, changes.deliver());
+    d.manage(HttpMethod::Post, "/api/networks/move", {{"ssid", "A"}, {"position", "0"}});
+    TEST_ASSERT_EQUAL_INT(1, changes.deliver());
+    d.manage(HttpMethod::Post, "/api/networks/remove", {{"ssid", "B"}});
+    TEST_ASSERT_EQUAL_INT(1, changes.deliver());
+    TEST_ASSERT_EQUAL_STRING("A", changes.seen.back().c_str());
+
+    // Refused: invalid, and the last network.
+    d.manage(HttpMethod::Post, "/api/networks/add", {{"ssid", "C"}, {"password", "short"}});
+    d.manage(HttpMethod::Post, "/api/networks/remove", {{"ssid", "A"}});
+    TEST_ASSERT_EQUAL_INT(0, changes.deliver());
+}
+
+void test_the_portal_raises_networks_changed_for_its_changes()
+{
+    FakePlatform fakes;
+    Portal d(fakes, {"B", "A"});
+    Changes changes(d);
+    d.portal(HttpMethod::Post, "/api/networks/remove", {{"ssid", "B"}});
+    TEST_ASSERT_EQUAL_INT(1, changes.deliver());
+
+    d.portal(HttpMethod::Post, "/api/connect", {{"ssid", "C"}, {"password", password("C")}}, {});
+    TEST_ASSERT_EQUAL_INT(0, changes.deliver());  // not saved while it's tested
+    fakes.wifi.completeConnect();
+    TEST_ASSERT_EQUAL_INT(1, changes.deliver());
+    TEST_ASSERT_EQUAL_STRING("C,A", changes.seen.back().c_str());
+}
+
+void test_resets_raise_networks_changed_when_there_were_networks()
+{
+    FakePlatform fakes;
+    Device d(fakes);
+    d.save({"A"});
+    d.esp.begin();
+    Changes changes(d);
+    d.esp.process();
+    changes.count = 0;
+
+    TEST_ASSERT_TRUE(d.esp.networkReset());
+    TEST_ASSERT_EQUAL_INT(1, changes.deliver());
+    TEST_ASSERT_EQUAL_STRING("", changes.seen.back().c_str());
+    TEST_ASSERT_TRUE(d.esp.networkReset());
+    TEST_ASSERT_EQUAL_INT(0, changes.deliver());
+
+    d.save({"B"});
+    changes.deliver();
+    TEST_ASSERT_TRUE(d.esp.factoryReset());
+    TEST_ASSERT_EQUAL_INT(1, changes.deliver());
+    TEST_ASSERT_EQUAL_STRING("", changes.seen.back().c_str());
+}
+
 int main()
 {
     UNITY_BEGIN();
@@ -586,5 +735,11 @@ int main()
     RUN_TEST(test_portal_changes_need_the_page_header);
     RUN_TEST(test_portal_refuses_a_new_network_when_full_before_testing_it);
     RUN_TEST(test_portal_puts_a_tested_network_on_top);
+    RUN_TEST(test_sketch_changes_raise_networks_changed_once_each);
+    RUN_TEST(test_changes_that_leave_the_list_as_it_was_raise_nothing);
+    RUN_TEST(test_loading_at_begin_raises_nothing);
+    RUN_TEST(test_web_changes_raise_networks_changed);
+    RUN_TEST(test_the_portal_raises_networks_changed_for_its_changes);
+    RUN_TEST(test_resets_raise_networks_changed_when_there_were_networks);
     return UNITY_END();
 }

@@ -46,6 +46,11 @@ void Events::raiseSettingChanged(const Setting& setting)
     pending_.push_back([this, &setting] { settingChanged.call(setting); });
 }
 
+void Events::raiseNetworksChanged()
+{
+    pending_.push_back([this] { networksChanged.call(); });
+}
+
 void Events::raiseTimeSynced(TimeSyncInfo info)
 {
     pending_.push_back([this, info] { timeSynced.call(info); });

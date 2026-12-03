@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+
+- `esp.onNetworksChanged()`: the Saved Networks changed, from the sketch, either web site, a Network Reset or a Factory Reset. Not called when the list loads at `begin()`, or for a change that leaves it as it was (#55, US12.2.3).
+
 ## [0.10.0] - 2026-12-03
 
 The Owner can install firmware from a file in the Management Interface, with the same checks as an update from a server.
