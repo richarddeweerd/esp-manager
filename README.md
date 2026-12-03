@@ -167,6 +167,7 @@ esp.networks().remove("Old router");
 - Removing the network the device is connected to doesn't disconnect it; the device moves on when that connection ends.
 - `count()`, `contains(ssid)` and `list()` read the list. `list()` includes the passwords: never print or log them.
 - A network saved while the device is `Idle` is used on the next `process()`.
+- `esp.onNetworksChanged()` tells you when the list changed, whoever changed it: your sketch, the Owner on either web page, or a Network or Factory Reset. Read the new list with `esp.networks()`. It doesn't fire when the list loads at `begin()`, or for a change that leaves the list as it was.
 
 A Saved Network uses DHCP unless you give it a static address:
 
@@ -344,6 +345,7 @@ esp.onConnected([](const espmgr::ConnectedInfo& info)
 | `onPortalStopped` | none | the Provisioning Portal closed |
 | `onProvisioningCompleted` | `const std::string& ssid` | the Owner finished setup and the network is saved |
 | `onSettingChanged` | `const Setting&` | a Setting has a new value, once per Setting |
+| `onNetworksChanged` | none | a Saved Network was added, updated, removed or moved, or a reset cleared them |
 
 Listeners can't be removed.
 

@@ -109,6 +109,7 @@ public:
     Listeners<> portalStopped;
     Listeners<const std::string&> provisioningCompleted;
     Listeners<const Setting&> settingChanged;
+    Listeners<> networksChanged;
     Listeners<const TimeSyncInfo&> timeSynced;
     Listeners<> timeSyncFailed;
     Listeners<const UpdateInfo&> updateAvailable;
@@ -126,6 +127,7 @@ public:
     void raiseProvisioningCompleted(std::string ssid);
     // `setting` must outlive the delivery; Settings live as long as the EspManager.
     void raiseSettingChanged(const Setting& setting);
+    void raiseNetworksChanged();
     void raiseTimeSynced(TimeSyncInfo info);
     void raiseTimeSyncFailed();
     void raiseUpdateAvailable(UpdateInfo info);

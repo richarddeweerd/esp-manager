@@ -274,7 +274,12 @@ bool EspManager::factoryReset()
     {
         log_.error("core", "couldn't erase the storage");
     }
+    const bool hadNetworks = networks_.count() > 0;
     networks_.load();
+    if (hadNetworks)
+    {
+        events_.raiseNetworksChanged();
+    }
     settings_.load();
     management_.begin();
     connection_.forget();
@@ -418,6 +423,12 @@ EspManager::onProvisioningCompleted(std::function<void(const std::string& ssid)>
 EspManager& EspManager::onSettingChanged(std::function<void(const Setting&)> listener)
 {
     events_.settingChanged.add(std::move(listener));
+    return *this;
+}
+
+EspManager& EspManager::onNetworksChanged(std::function<void()> listener)
+{
+    events_.networksChanged.add(std::move(listener));
     return *this;
 }
 
