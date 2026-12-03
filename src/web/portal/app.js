@@ -12,6 +12,8 @@ const S = {
   hidden: false,
   password: "",
   showPassword: false,
+  // A static address for this network instead of DHCP (see addressFields()).
+  ...newAddress(),
   // From GET /api/setup: "new" or "keep" when the Owner also chooses a Management Interface
   // password, "off" when there's no Management Interface.
   management: "off",
@@ -178,7 +180,7 @@ async function loadNetworks(refresh) {
 // access point to the router's channel, so the phone may drop off for a while; requests that
 // fail meanwhile are retried until RESULT_TIMEOUT_MS.
 async function submit(saveAnyway) {
-  const fields = { ssid: S.ssid, password: S.secured || S.hidden ? S.password : "" };
+  const fields = { ssid: S.ssid, password: S.secured || S.hidden ? S.password : "", ...addressFormFields(S) };
   if (hasManagement()) fields.managementPassword = S.managementPassword;
   if (saveAnyway) fields.saveAnyway = "1";
   Object.assign(fields, settingFormFields(S, wizardSections()));
@@ -211,7 +213,7 @@ async function submit(saveAnyway) {
     }
     S.error = STRINGS.errors[code] || STRINGS.errors.other;
     go(code === "management-password-invalid" ? "management" : code.startsWith("ssid") ||
-      code.startsWith("password") ? "password" : form);
+      code.startsWith("password") || isAddressError(code) ? "password" : form);
     return;
   }
   showResult(answer.data);
@@ -277,7 +279,8 @@ const screens = {
   list() {
     const last = S.saved.length - 1;
     const items = S.saved.map((network, i) => {
-      const name = `<span class="name">${esc(network.ssid)}</span>`;
+      const name = `<span class="name">${esc(network.ssid)}${network.ip
+        ? ` <span class="muted">${esc(network.ip)}</span>` : ""}</span>`;
       if (S.removing === network.ssid) {
         return `<div class="net saved">${name}
           <button class="btn danger" data-remove="${i}">${esc(STRINGS.remove)}</button>
@@ -332,7 +335,7 @@ const screens = {
         ${esc(STRINGS.showPassword)}</label>` : "";
     const error = S.error ? `<p class="error">${esc(S.error)}</p>` : "";
     return [2, `<h2>${esc(S.hidden ? STRINGS.otherNetwork : S.ssid)}</h2>
-      <p class="lead">${esc(lead)}</p>${ssidField}${passwordField}${error}
+      <p class="lead">${esc(lead)}</p>${ssidField}${passwordField}${addressFields(S)}${error}
       <div class="foot"><button class="btn block" data-act="connect">${esc(extra() ? STRINGS.next : STRINGS.connect)}</button>
         <button class="btn link" data-act="back">← ${esc(STRINGS.back)}</button></div>`];
   },
@@ -431,6 +434,7 @@ function readFields() {
   if (password) S.password = password.value;
   if (managementPassword) S.managementPassword = managementPassword.value;
   if (managementRepeat) S.managementRepeat = managementRepeat.value;
+  readAddressFields(S, app);
   readSettingFields(S, app);
 }
 
@@ -467,7 +471,7 @@ const actions = {
     render();
   },
   other() {
-    Object.assign(S, { ssid: "", secured: true, hidden: true, password: "", error: "" });
+    Object.assign(S, { ssid: "", secured: true, hidden: true, password: "", error: "", ...newAddress() });
     go("password");
   },
   rescan() {
@@ -512,7 +516,7 @@ const actions = {
       S.sectionIndex -= 1;
       go("settings");
     } else if (hasManagement()) go("management");
-    else go(S.secured || S.hidden ? "password" : "networks");
+    else go("password");
   },
   openSettings() {
     S.settingErrors = {};
@@ -534,7 +538,7 @@ const actions = {
   backToNetwork() {
     readFields();
     S.error = "";
-    go(S.secured || S.hidden ? "password" : "networks");
+    go("password");
   },
   retry() {
     S.error = "";
@@ -584,14 +588,15 @@ function checkManagement() {
 function check() {
   if (!S.ssid) return STRINGS.errors["ssid-empty"];
   if (new TextEncoder().encode(S.ssid).length > 32) return STRINGS.errors["ssid-too-long"];
-  if (!S.secured && !S.hidden) return "";
+  const address = checkAddress(S);
+  if (!S.secured && !S.hidden) return address;
   const password = S.password;
-  if (password === "") return S.hidden ? "" : STRINGS.errors["password-too-short"];
+  if (password === "") return S.hidden ? address : STRINGS.errors["password-too-short"];
   if (password.length < 8) return STRINGS.errors["password-too-short"];
   if (password.length > 64) return STRINGS.errors["password-too-long"];
   if (!/^[\x20-\x7e]*$/.test(password)) return STRINGS.errors["password-invalid"];
   if (password.length === 64 && !/^[0-9a-fA-F]+$/.test(password)) return STRINGS.errors["password-invalid"];
-  return "";
+  return address;
 }
 
 app.addEventListener("click", (event) => {
@@ -617,10 +622,17 @@ app.addEventListener("click", (event) => {
   const pick = event.target.closest("[data-pick]");
   if (pick) {
     const network = S.networks[Number(pick.dataset.pick)];
-    Object.assign(S, { ssid: network.ssid, secured: network.secured, hidden: false, password: "", error: "" });
-    // An open network has nothing to enter.
-    if (network.secured) go("password");
-    else next();
+    Object.assign(S, { ssid: network.ssid, secured: network.secured, hidden: false, password: "", error: "",
+      ...newAddress() });
+    // An open network has no password, but the screen also offers a static address.
+    go("password");
+    return;
+  }
+  if (event.target.closest("[data-address]")) {
+    readFields();
+    S.staticIp = !S.staticIp;
+    S.error = "";
+    render();
     return;
   }
   const action = event.target.closest("[data-act]");

@@ -637,11 +637,12 @@ def digest_request(url, method, path, password, count, challenge=None, fields=No
         return error.code, error.headers, error.read(), challenge
 
 
-def management_checks(ip, hostname):
+def management_checks(ip, hostname, ssid, password):
     """Runs the host side of test_management_interface_logs_the_host_in: the Management
     Interface asks for Digest credentials, refuses a wrong password and a replayed request, and
-    serves the status, the page and the Branding the test set to the right one. Returns "ok" or
-    what failed."""
+    serves the status, the page and the Branding the test set to the right one. Then it saves the
+    test network again with the static address 10.42.0.5 (#54), which the board checks next, after
+    an invalid subnet mask is refused. Returns "ok" or what failed."""
     url = f"http://{ip}"
     try:
         status, _, _, challenge = digest_get(url, "/api/status", "wrong password", 1)
@@ -686,6 +687,20 @@ def management_checks(ip, hostname):
                 return f"{path} answered {body!r}"
             if content is None and not body.startswith(b"<svg"):
                 return f"{path} is not the logo"
+
+        # Static addressing from the web (US13.2.1, US13.2.2). Below the access point's DHCP range.
+        fields = {"ssid": ssid, "password": password, "addressing": "static", "ip": "10.42.0.5",
+                  "gateway": "10.42.0.1", "subnet": "255.255.0.255", "dns1": "10.42.0.1",
+                  "dns2": ""}
+        status, _, body, _ = digest_request(url, "POST", "/api/networks/add", MANAGEMENT_PASSWORD,
+                                            6, challenge, fields)
+        if status != 400 or json.loads(body).get("error") != "subnet-invalid":
+            return f"an invalid subnet mask got {status} {body!r}"
+        fields["subnet"] = "255.255.255.0"
+        status, _, body, _ = digest_request(url, "POST", "/api/networks/add", MANAGEMENT_PASSWORD,
+                                            7, challenge, fields)
+        if status != 200 or '"ip":"10.42.0.5"' not in body.decode():
+            return f"saving a static address got {status} {body!r}"
     except (OSError, RuntimeError, ValueError, urllib.error.URLError) as error:
         return f"request failed: {error}"
     return "ok"
@@ -768,7 +783,7 @@ def run(conn, ssid, password, ssid_b, switcher, updates, timeout_s):
                 conn.write(f"PORTAL DONE {outcome}\n".encode())
             elif line.startswith("ESPMGR-HW MGMT "):
                 _, _, ip, hostname = line.split(" ", 3)
-                outcome = management_checks(ip, hostname)
+                outcome = management_checks(ip, hostname, ssid, password)
                 print(f"==> Management Interface checks: {outcome}", flush=True)
                 conn.write(f"MGMT DONE {outcome}\n".encode())
             elif line.startswith("ESPMGR-HW SWITCH "):

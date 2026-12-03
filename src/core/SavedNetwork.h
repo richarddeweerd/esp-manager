@@ -24,7 +24,8 @@ struct SavedNetwork
         PasswordInvalidCharacter,  // a passphrase may only hold printable ASCII
         PasswordNotHex,            // a 64-character password is a raw key in hex
         StaticIpMissing,           // static addressing needs an IP and a gateway
-        SubnetInvalid              // not a valid netmask, such as 255.255.255.0
+        SubnetInvalid,             // not a valid netmask, such as 255.255.255.0
+        AddressInvalid             // address text that isn't IPv4 (from a web form)
     };
 
     static constexpr size_t kMaxSsidLength = 32;

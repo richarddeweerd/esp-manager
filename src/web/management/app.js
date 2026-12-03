@@ -19,7 +19,8 @@ const S = {
   // "done" or "failed".
   action: null,
   actionState: "",
-  // The Wi-Fi tab's sheet: { kind: "add", ssid, password, show, error, busy } or
+  // The Wi-Fi tab's sheet: { kind: "add", ssid, password, show, error, busy, plus a static
+  // address (see addressFields()) } or
   // { kind: "remove", ssid, error, busy }.
   netSheet: null,
   // The Settings this site shows (null until loaded), for the common form code. settingsLoaded is
@@ -355,14 +356,15 @@ async function moveNetwork(from, to) {
 async function saveNetwork() {
   const sheet = S.netSheet;
   readSheet();
-  if (!sheet.ssid) {
-    sheet.error = STRINGS.errors["ssid-empty"];
+  sheet.error = sheet.ssid ? checkAddress(sheet) : STRINGS.errors["ssid-empty"];
+  if (sheet.error) {
     render();
     return;
   }
   sheet.busy = true;
   render();
-  sheet.error = await changeNetworks("/api/networks/add", { ssid: sheet.ssid, password: sheet.password });
+  sheet.error = await changeNetworks("/api/networks/add",
+    { ssid: sheet.ssid, password: sheet.password, ...addressFormFields(sheet) });
   sheet.busy = false;
   if (!sheet.error) S.netSheet = null;
   render();
@@ -384,6 +386,7 @@ function readSheet() {
   const password = document.getElementById("password");
   if (ssid) S.netSheet.ssid = ssid.value;
   if (password) S.netSheet.password = password.value;
+  readAddressFields(S.netSheet, app);
 }
 
 // --- Tabs ---
@@ -531,7 +534,8 @@ const tabs = {
     }
     const last = S.networks.length - 1;
     const rows = S.networks.map((network, i) => `<div class="row"><span class="muted">${i + 1}</span>
-      <span class="name">${esc(network.ssid)}${network.ssid === S.connected
+      <span class="name">${esc(network.ssid)}${network.ip
+        ? ` <span class="muted">${esc(network.ip)}</span>` : ""}${network.ssid === S.connected
         ? ` <span class="badge">${esc(STRINGS.inUse)}</span>` : ""}</span>
       <button class="icon" data-move="${i}" data-to="${i - 1}" title="${esc(STRINGS.moveUp)}"
         aria-label="${esc(STRINGS.moveUp)}" ${i === 0 ? "disabled" : ""}>↑</button>
@@ -643,7 +647,7 @@ function networkSheet() {
         <input id="password" type="${sheet.show ? "text" : "password"}" autocomplete="off"
           autocapitalize="none" maxlength="64" value="${esc(sheet.password)}"></div>
       <label class="check"><input type="checkbox" data-sheet="toggle" ${sheet.show ? "checked" : ""}>
-        ${esc(STRINGS.showPassword)}</label>${error}
+        ${esc(STRINGS.showPassword)}</label>${addressFields(sheet)}${error}
       <div class="foot"><button class="btn block" data-sheet="save" ${disabled}>${esc(STRINGS.save)}</button>
         <button class="btn secondary block" data-sheet="cancel">${esc(STRINGS.cancel)}</button></div>`;
   } else {
@@ -742,6 +746,13 @@ function render() {
 }
 
 app.addEventListener("click", (event) => {
+  if (event.target.closest("[data-address]") && S.netSheet) {
+    readSheet();
+    S.netSheet.staticIp = !S.netSheet.staticIp;
+    S.netSheet.error = "";
+    render();
+    return;
+  }
   const control = event.target.closest("[data-sheet]");
   // A tap on the dimmed page outside the sheet counts only for the scrim itself.
   if (control && (control.classList.contains("scrim") ? event.target === control : true)) {
@@ -806,7 +817,7 @@ app.addEventListener("click", (event) => {
     return;
   }
   if (event.target.closest("[data-add]")) {
-    S.netSheet = { kind: "add", ssid: "", password: "", show: false, error: "", busy: false };
+    S.netSheet = { kind: "add", ssid: "", password: "", show: false, error: "", busy: false, ...newAddress() };
     S.listError = "";
     render();
     document.getElementById("ssid").focus();

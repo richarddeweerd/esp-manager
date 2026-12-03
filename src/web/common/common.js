@@ -278,3 +278,68 @@ function settingFields(form, section) {
 
 const isTimeSection = (section) => section.settings.some((setting) => setting.key === "time-zone");
 const sectionTitle = (section) => isTimeSection(section) ? STRINGS.time : section.title || STRINGS.general;
+
+// --- A static address for a network (US13.2.1, US13.2.2): the portal's network screen and the
+// Management Interface's Add network sheet. `form` holds staticIp (on or off) and the fields as
+// typed; the device makes the same checks. ---
+
+const ADDRESS_KEYS = ["ip", "gateway", "subnet", "dns1", "dns2"];
+
+const newAddress = () => ({ staticIp: false, ip: "", gateway: "", subnet: "255.255.255.0", dns1: "", dns2: "" });
+
+// The "Static IP address" checkbox, and the fields while it's ticked. The checkbox has
+// data-address="toggle"; the page flips form.staticIp and draws again.
+function addressFields(form) {
+  const toggle = `<label class="check"><input type="checkbox" data-address="toggle" ${form.staticIp ? "checked" : ""}>
+    ${esc(STRINGS.staticAddress)}</label>`;
+  if (!form.staticIp) return toggle;
+  const labels = { ip: STRINGS.ipAddress, gateway: STRINGS.gateway, subnet: STRINGS.subnetMask,
+    dns1: STRINGS.dns, dns2: STRINGS.dns2 };
+  return `${toggle}<p class="muted">${esc(STRINGS.staticAddressHint)}</p>` + ADDRESS_KEYS.map((key) =>
+    `<div class="field"><label for="addr-${key}">${esc(labels[key])}</label>
+      <input id="addr-${key}" inputmode="decimal" autocomplete="off" autocapitalize="none" maxlength="15"
+        value="${esc(form[key])}"></div>`).join("");
+}
+
+function readAddressFields(form, root) {
+  for (const key of ADDRESS_KEYS) {
+    const input = root.querySelector(`#addr-${key}`);
+    if (input) form[key] = input.value.trim();
+  }
+}
+
+// The fields the device reads with the network: only "addressing" for DHCP.
+function addressFormFields(form) {
+  const fields = { addressing: form.staticIp ? "static" : "dhcp" };
+  if (form.staticIp) for (const key of ADDRESS_KEYS) fields[key] = form[key];
+  return fields;
+}
+
+// Four numbers from 0 to 255, as a 32-bit number; null if the text isn't an IPv4 address.
+function ipv4Bits(text) {
+  const parts = text.split(".");
+  if (parts.length !== 4 || !parts.every((part) => /^\d{1,3}$/.test(part) && Number(part) <= 255)) return null;
+  return parts.reduce((bits, part) => bits * 256 + Number(part), 0);
+}
+
+// Contiguous ones from the top, and at least one.
+function isNetmask(text) {
+  const bits = ipv4Bits(text);
+  if (bits === null || bits === 0) return false;
+  const host = 0xffffffff - bits;
+  return (host & (host + 1)) === 0;
+}
+
+// The error text, or "" when the address is fine or DHCP is used.
+function checkAddress(form) {
+  if (!form.staticIp) return "";
+  for (const key of ADDRESS_KEYS) {
+    if (form[key] && ipv4Bits(form[key]) === null) return STRINGS.errors["address-invalid"];
+  }
+  if (!form.ip || !form.gateway) return STRINGS.errors["static-ip-missing"];
+  if (!isNetmask(form.subnet)) return STRINGS.errors["subnet-invalid"];
+  return "";
+}
+
+// The device's error codes for an address.
+const isAddressError = (code) => ["static-ip-missing", "subnet-invalid", "address-invalid"].includes(code);

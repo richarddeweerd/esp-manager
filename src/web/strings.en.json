@@ -14,6 +14,10 @@
   "networkName": "Network name",
   "password": "Password",
   "showPassword": "Show password",
+  "staticAddress": "Static IP address",
+  "staticAddressHint": "Only needed when this network doesn't hand out addresses, or the device must always have the same one. Leave the second DNS server empty if there's only one.",
+  "subnetMask": "Subnet mask",
+  "dns2": "Second DNS server",
   "connect": "Connect",
   "back": "Back",
   "connecting": "Connecting to",
@@ -68,7 +72,10 @@
     "unknown-option": "Choose one of the options.",
     "rejected": "The device didn't accept this value.",
     "unknown-setting": "The device didn't accept this. Reload the page and try again.",
-    "not-stored": "The device couldn't save this. Try again."
+    "not-stored": "The device couldn't save this. Try again.",
+    "static-ip-missing": "Enter the IP address and the gateway.",
+    "subnet-invalid": "Enter a subnet mask such as 255.255.255.0.",
+    "address-invalid": "Enter addresses as four numbers from 0 to 255, such as 192.168.1.50."
   },
   "status": "Status",
   "loading": "Loading…",

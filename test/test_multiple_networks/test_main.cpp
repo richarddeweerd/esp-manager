@@ -1,6 +1,7 @@
 // Several Saved Networks in the Owner's order (US05.2.1-US05.2.5): the limit, where a new
 // network goes, removing and moving, which one the device connects to, and the list as both web
-// sites show and change it, and onNetworksChanged (US12.2.3).
+// sites show and change it, static addresses from either site (US13.2.1, US13.2.2), and
+// onNetworksChanged (US12.2.3).
 
 #include <DigestClient.h>
 #include <EspManager.h>
@@ -17,6 +18,7 @@ using espmgr::FakeHttpServer;
 using espmgr::FakePlatform;
 using espmgr::HttpMethod;
 using espmgr::HttpRequest;
+using espmgr::Ipv4Address;
 using espmgr::PortalState;
 using espmgr::SavedNetwork;
 using espmgr::SavedNetworks;
@@ -558,6 +560,150 @@ void test_portal_puts_a_tested_network_on_top()
     TEST_ASSERT_EQUAL_STRING("C,A,B", d.order().c_str());
 }
 
+// --- Static addresses from the web (US13.2.1, US13.2.2) ---
+
+namespace
+{
+
+HttpRequest::Fields staticFields(const std::string& ssid)
+{
+    return {{"ssid", ssid},
+            {"password", password(ssid)},
+            {"addressing", "static"},
+            {"ip", "192.168.1.50"},
+            {"gateway", "192.168.1.1"},
+            {"subnet", "255.255.255.0"},
+            {"dns1", "192.168.1.1"},
+            {"dns2", ""}};
+}
+
+HttpRequest::Fields with(HttpRequest::Fields fields, const std::string& name,
+                         const std::string& value)
+{
+    for (auto& [key, old] : fields)
+    {
+        if (key == name)
+        {
+            old = value;
+        }
+    }
+    return fields;
+}
+
+void assertStaticB(const SavedNetwork& network)
+{
+    TEST_ASSERT_EQUAL_STRING("B", network.ssid.c_str());
+    TEST_ASSERT_FALSE(network.dhcp);
+    TEST_ASSERT_TRUE(network.staticIp.ip == Ipv4Address(192, 168, 1, 50));
+    TEST_ASSERT_TRUE(network.staticIp.gateway == Ipv4Address(192, 168, 1, 1));
+    TEST_ASSERT_TRUE(network.staticIp.subnet == Ipv4Address(255, 255, 255, 0));
+    TEST_ASSERT_TRUE(network.staticIp.dns1 == Ipv4Address(192, 168, 1, 1));
+    TEST_ASSERT_TRUE(network.staticIp.dns2.isUnset());
+}
+
+}  // namespace
+
+void test_management_adds_a_network_with_a_static_address()
+{
+    FakePlatform fakes;
+    Managed d(fakes, {"A"});
+    const FakeHttpServer::Response response =
+        d.manage(HttpMethod::Post, "/api/networks/add", staticFields("B"));
+    TEST_ASSERT_EQUAL_INT(200, response.status);
+    assertStaticB(d.esp.networks().list()[0]);
+    TEST_ASSERT_TRUE(
+        response.body.find("{\"ssid\":\"B\",\"priority\":0,\"ip\":\"192.168.1.50\"}") !=
+        std::string::npos);
+    TEST_ASSERT_TRUE(response.body.find("{\"ssid\":\"A\",\"priority\":1}") != std::string::npos);
+}
+
+void test_address_fields_are_ignored_with_dhcp()
+{
+    FakePlatform fakes;
+    Managed d(fakes, {"A"});
+    const FakeHttpServer::Response response =
+        d.manage(HttpMethod::Post, "/api/networks/add",
+                 with(with(staticFields("B"), "addressing", "dhcp"), "ip", "not an address"));
+    TEST_ASSERT_EQUAL_INT(200, response.status);
+    const SavedNetwork network = d.esp.networks().list()[0];
+    TEST_ASSERT_TRUE(network.dhcp);
+    TEST_ASSERT_TRUE(network.staticIp.ip.isUnset());
+}
+
+void test_management_refuses_a_static_address_that_is_incomplete_or_invalid()
+{
+    FakePlatform fakes;
+    Managed d(fakes, {"A"});
+    const struct
+    {
+        const char* field;
+        const char* value;
+        const char* error;
+    } cases[] = {
+        {"ip", "", "static-ip-missing"},
+        {"gateway", "", "static-ip-missing"},
+        {"subnet", "255.0.255.0", "subnet-invalid"},
+        {"subnet", "", "subnet-invalid"},
+        {"ip", "192.168.1", "address-invalid"},
+        {"dns1", "dns.example", "address-invalid"},
+        {"dns2", "300.1.1.1", "address-invalid"},
+    };
+    for (const auto& c : cases)
+    {
+        const FakeHttpServer::Response response = d.manage(
+            HttpMethod::Post, "/api/networks/add", with(staticFields("B"), c.field, c.value));
+        TEST_ASSERT_EQUAL_INT_MESSAGE(400, response.status, c.field);
+        TEST_ASSERT_EQUAL_STRING_MESSAGE((std::string("{\"error\":\"") + c.error + "\"}").c_str(),
+                                         response.body.c_str(), c.field);
+    }
+    TEST_ASSERT_EQUAL_STRING("A", d.order().c_str());
+}
+
+void test_portal_tests_a_static_address_before_saving_it()
+{
+    FakePlatform fakes;
+    Portal d(fakes, {"A"});
+    FakeHttpServer::Response response =
+        d.portal(HttpMethod::Post, "/api/connect", staticFields("B"), {});
+    TEST_ASSERT_EQUAL_INT(200, response.status);
+    const auto& attempt = fakes.wifi.connectCalls.back();
+    TEST_ASSERT_EQUAL_STRING("B", attempt.ssid.c_str());
+    TEST_ASSERT_TRUE(attempt.staticIp);
+    TEST_ASSERT_TRUE(attempt.staticIpConfig.ip == Ipv4Address(192, 168, 1, 50));
+    TEST_ASSERT_EQUAL_STRING("A", d.order().c_str());  // not saved while it's tested
+
+    fakes.wifi.completeConnect();
+    d.esp.process();
+    TEST_ASSERT_EQUAL_STRING("B,A", d.order().c_str());
+    assertStaticB(d.esp.networks().list()[0]);
+
+    response = d.portal(HttpMethod::Get, "/api/networks", {}, {});
+    TEST_ASSERT_TRUE(response.body.find("\"ip\":\"192.168.1.50\"") != std::string::npos);
+}
+
+void test_portal_refuses_an_invalid_static_address_before_testing_it()
+{
+    FakePlatform fakes;
+    Portal d(fakes, {"A"});
+    const size_t attempts = fakes.wifi.connectCalls.size();
+    const FakeHttpServer::Response response = d.portal(
+        HttpMethod::Post, "/api/connect", with(staticFields("B"), "gateway", "192.168.1.256"), {});
+    TEST_ASSERT_EQUAL_INT(400, response.status);
+    TEST_ASSERT_EQUAL_STRING("{\"error\":\"address-invalid\"}", response.body.c_str());
+    TEST_ASSERT_EQUAL_size_t(attempts, fakes.wifi.connectCalls.size());
+}
+
+void test_saving_again_with_dhcp_drops_the_static_address()
+{
+    FakePlatform fakes;
+    Managed d(fakes, {"A"});
+    d.manage(HttpMethod::Post, "/api/networks/add", staticFields("B"));
+    d.manage(HttpMethod::Post, "/api/networks/add", {{"ssid", "B"}, {"password", password("B")}});
+    const SavedNetwork network = d.esp.networks().list()[0];
+    TEST_ASSERT_TRUE(network.dhcp);
+    TEST_ASSERT_TRUE(network.staticIp.ip.isUnset());
+}
+
 // --- onNetworksChanged (US12.2.3) ---
 
 namespace
@@ -735,6 +881,12 @@ int main()
     RUN_TEST(test_portal_changes_need_the_page_header);
     RUN_TEST(test_portal_refuses_a_new_network_when_full_before_testing_it);
     RUN_TEST(test_portal_puts_a_tested_network_on_top);
+    RUN_TEST(test_management_adds_a_network_with_a_static_address);
+    RUN_TEST(test_address_fields_are_ignored_with_dhcp);
+    RUN_TEST(test_management_refuses_a_static_address_that_is_incomplete_or_invalid);
+    RUN_TEST(test_portal_tests_a_static_address_before_saving_it);
+    RUN_TEST(test_portal_refuses_an_invalid_static_address_before_testing_it);
+    RUN_TEST(test_saving_again_with_dhcp_drops_the_static_address);
     RUN_TEST(test_sketch_changes_raise_networks_changed_once_each);
     RUN_TEST(test_changes_that_leave_the_list_as_it_was_raise_nothing);
     RUN_TEST(test_loading_at_begin_raises_nothing);

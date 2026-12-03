@@ -183,6 +183,8 @@ office.staticIp.dns1 = espmgr::Ipv4Address(192, 168, 1, 1);  // DNS server; dns2
 esp.networks().save(office);
 ```
 
+The Owner can do the same without your help: the Provisioning Portal's network screen and the Management Interface's *Add network* sheet have a *Static IP address* checkbox with fields for the IP address, gateway, subnet mask and two DNS servers. The portal tests the network with that address before saving it, as it does with DHCP, and both pages refuse an incomplete address or an invalid mask. A network with a static address shows it in both lists. Picking an open network in the portal also shows this screen, so an open network can have a static address too.
+
 ### Hostname
 
 The device gives the router a name, `esp-` plus the last six hex digits of its MAC address, such as `esp-abcdef`. The Provisioning Portal's access point uses the same name.

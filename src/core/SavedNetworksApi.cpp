@@ -1,6 +1,7 @@
 #include "core/SavedNetworksApi.h"
 
 #include "core/JsonWriter.h"
+#include "core/NetworkForm.h"
 
 #include <cstdlib>
 
@@ -62,8 +63,13 @@ void SavedNetworksApi::sendList()
             .key("ssid")
             .string(network.ssid)
             .key("priority")
-            .number(network.priority)
-            .endObject();
+            .number(network.priority);
+        // Only a static address is listed, so the pages can show it; DHCP networks have none.
+        if (!network.dhcp)
+        {
+            json.key("ip").string(network.staticIp.ip.toString());
+        }
+        json.endObject();
     }
     json.endArray().endObject();
     routes_.http().send(200, "application/json", json.str());
@@ -79,9 +85,7 @@ void SavedNetworksApi::sendError(int status, const char* error)
 void SavedNetworksApi::add(const HttpRequest& request)
 {
     SavedNetwork network;
-    network.ssid = request.arg("ssid").value_or("");
-    network.password = request.arg("password").value_or("");
-    const SavedNetwork::Problem problem = network.validate();
+    const SavedNetwork::Problem problem = readNetworkForm(request, network);
     if (problem != SavedNetwork::Problem::None)
     {
         log_.info("networks", "refused a network: %s", toString(problem));

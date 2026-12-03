@@ -115,6 +115,8 @@ const char* toString(SavedNetwork::Problem problem)
         return "static IP or gateway is missing";
     case SavedNetwork::Problem::SubnetInvalid:
         return "subnet mask is invalid";
+    case SavedNetwork::Problem::AddressInvalid:
+        return "an address isn't IPv4";
     }
     return "unknown";
 }
@@ -133,6 +135,12 @@ const char* errorCode(SavedNetwork::Problem problem)
         return "password-too-short";
     case SavedNetwork::Problem::PasswordTooLong:
         return "password-too-long";
+    case SavedNetwork::Problem::StaticIpMissing:
+        return "static-ip-missing";
+    case SavedNetwork::Problem::SubnetInvalid:
+        return "subnet-invalid";
+    case SavedNetwork::Problem::AddressInvalid:
+        return "address-invalid";
     default:
         return "password-invalid";
     }
