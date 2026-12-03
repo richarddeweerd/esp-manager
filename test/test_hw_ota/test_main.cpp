@@ -1,18 +1,25 @@
 // On-device test of firmware updates (#47): a real download over HTTPS into the other OTA slot,
-// a real restart into it, confirming, and a real rollback by the bootloader. It runs over four
-// boots of the same image; scripts/run-hw-tests.py serves the Manifests and the image (this test's
-// own app image, signed with the test-only key in test/keys/) and tells each boot which version
-// it is:
+// a real restart into it, confirming, a real rollback by the bootloader, and an image the host
+// uploads as the Owner's browser would (#53). It runs over five boots of the same image;
+// scripts/run-hw-tests.py serves the Manifests and the image (this test's own app image, signed
+// with the test-only key in test/keys/) and tells each boot which version it is:
 //   1. 1.0.0 refuses a relabelled Manifest and one signed for another channel before downloading,
 //      and an image that doesn't match the signed SHA-256 after, then installs 2.0.0 and
 //      restarts.
 //   2. 2.0.0 starts pending, confirms once connected, then installs 3.0.0 and restarts.
 //   3. 3.0.0 starts pending with confirmManually() and restarts without confirming, as a firmware
 //      that crashes would.
-//   4. The bootloader has gone back to 2.0.0, which reports the rollback.
+//   4. The bootloader has gone back to 2.0.0, which reports the rollback. Then the host uploads
+//      4.0.0 through the Management Interface: a relabelled Manifest is refused, a wrong token
+//      and the right one from another of the host's addresses get no answer, and the image arrives
+//      with Expect: 100-continue while the board measures its longest loop() gap. The board
+//      installs it and restarts.
+//   5. 4.0.0 starts pending, from an upload, and confirms once connected.
 //
 // Each boot asks the host:  "ESPMGR-HW OTA <running slot>"
 //                     →     "OTA <boot> <version> <server> <expected slot, or ->"
+// The upload in boot 4 asks:  "ESPMGR-HW UPLOAD <ip>"  →  "UPLOAD READY <port>"
+//                              "ESPMGR-HW UPLOAD SEND"  →  "UPLOAD DONE <outcome>"
 // The summary at the end counts the last boot's tests; run-hw-tests.py also counts failures
 // reported by the earlier boots. A failure ends the run in that boot. Needs the min_spiffs.csv
 // partition table (the -ota environments), since the HTTPS client doesn't fit the default slots.
@@ -45,9 +52,24 @@ std::string version;
 std::string server;
 std::string expectedSlot;
 
+// Must match scripts/run-hw-tests.py. Set with setPassword(), since the rig can't use the
+// Provisioning Portal; a real device never has a password in its firmware.
+const char* const kManagementPassword = "rig-management";
+
 std::vector<espmgr::UpdateError> failures;
 std::vector<std::string> available;
 int progressEvents = 0;
+
+// Removes the Management Interface password the upload boot sets.
+void clearManagementPassword()
+{
+    Preferences preferences;
+    if (preferences.begin(espmgr::ManagementInterface::kStorageNamespace, false))
+    {
+        preferences.clear();
+        preferences.end();
+    }
+}
 
 std::string runningSlot()
 {
@@ -90,6 +112,9 @@ void setUpUpdates(bool manualConfirm)
     {
         esp.updates().confirmManually();
     }
+    // The upload in boot 4 goes through the Management Interface.
+    esp.updates().allowUpload();
+    esp.management().enable();
     esp.onUpdateFailed([](const espmgr::UpdateError& error) { failures.push_back(error); });
     esp.onUpdateAvailable([](const espmgr::UpdateInfo& info)
                           { available.push_back(info.version); });
@@ -219,6 +244,7 @@ void firstBoot()
         preferences.clear();
         preferences.end();
     }
+    clearManagementPassword();
     setUpUpdates(false);
     // Kept in NVS for the later boots.
     esp.networks().save(hostlink::testSsid, hostlink::testPassword);
@@ -331,12 +357,121 @@ void test_nothing_newer_is_offered_after_the_rollback()
     TEST_ASSERT_TRUE(available.empty());
 }
 
+// The host's side of the upload up to the image: a relabelled Manifest is refused, the real one
+// opens the upload port, and a wrong token and the right one from another of the host's addresses
+// get no answer. Returns the upload port.
+uint16_t askHostToStartTheUpload()
+{
+    TEST_ASSERT_TRUE(esp.management().setPassword(kManagementPassword));
+    TEST_ASSERT_TRUE_MESSAGE(processUntil([] { return esp.management().active(); }, 5000),
+                             "the Management Interface didn't become active");
+    const std::string answer =
+        hostlink::ask("ESPMGR-HW UPLOAD " + std::string(WiFi.localIP().toString().c_str()),
+                      "UPLOAD ", 60000, idle);
+    unsigned port = 0;
+    if (std::sscanf(answer.c_str(), "READY %u", &port) != 1)
+    {
+        Serial.printf("the host answered: %s\n", answer.c_str());
+        TEST_FAIL_MESSAGE("the host's upload checks failed");
+    }
+    return static_cast<uint16_t>(port);
+}
+
+void test_an_upload_is_refused_unless_signed_and_from_the_browser_that_asked()
+{
+    TEST_ASSERT_EQUAL(esp.updates().uploadPort(), askHostToStartTheUpload());
+    // Still waiting for the image from the address that asked.
+    TEST_ASSERT_EQUAL(UpdateState::Receiving, esp.updates().state());
+}
+
+void test_installs_an_uploaded_4_0_0()
+{
+    // Measured between process() calls while the image comes in: the receiver runs in its own
+    // task, so loop() keeps going.
+    uint32_t lastCall = millis();
+    uint32_t longestGap = 0;
+    const std::string answer = hostlink::ask(
+        "ESPMGR-HW UPLOAD SEND", "UPLOAD DONE ", 120000,
+        [&]
+        {
+            const uint32_t now = millis();
+            if (esp.updates().state() == UpdateState::Receiving && now - lastCall > longestGap)
+            {
+                longestGap = now - lastCall;
+            }
+            lastCall = now;
+            idle();
+        });
+    Serial.printf("longest loop() gap while receiving: %u ms\n", static_cast<unsigned>(longestGap));
+    TEST_ASSERT_EQUAL_STRING_MESSAGE("ok", answer.c_str(), "the host's upload failed");
+    TEST_ASSERT_LESS_THAN_MESSAGE(250, longestGap, "loop() stalled while the image came in");
+
+    const size_t failed = failures.size();
+    TEST_ASSERT_TRUE_MESSAGE(
+        processUntil(
+            [&] { return failures.size() > failed || esp.updates().state() == UpdateState::Idle; },
+            60000),
+        "the install didn't end within a minute");
+    if (failures.size() > failed)
+    {
+        Serial.printf("install failed: %s\n", espmgr::toString(failures.back().code));
+        TEST_FAIL_MESSAGE("the uploaded image wasn't installed");
+    }
+    TEST_ASSERT_EQUAL(UpdateOutcome::Pending, esp.updates().lastResult().outcome);
+    TEST_ASSERT_EQUAL_STRING("4.0.0", esp.updates().lastResult().toVersion.c_str());
+    TEST_ASSERT_EQUAL(espmgr::UpdateMethod::Upload, esp.updates().lastResult().method);
+    Serial.flush();
+    esp.restart();
+    processUntil([] { return false; }, 5000);
+    TEST_FAIL_MESSAGE("still running 5 s after restart()");
+}
+
 void fourthBoot()
 {
     setUpUpdates(false);
+    // Restarted by the test once it has checked the install.
+    esp.updates().setRestartAfterInstall(false);
     esp.begin();
     RUN_TEST(test_the_bootloader_rolled_back);
     RUN_TEST(test_nothing_newer_is_offered_after_the_rollback);
+    if (Unity.TestFailures == 0)
+    {
+        RUN_TEST(test_an_upload_is_refused_unless_signed_and_from_the_browser_that_asked);
+    }
+    if (Unity.TestFailures == 0)
+    {
+        RUN_TEST(test_installs_an_uploaded_4_0_0);
+    }
+}
+
+// --- Boot 5: 4.0.0, uploaded ---
+
+void test_uploaded_firmware_starts_pending_in_the_other_slot()
+{
+    TEST_ASSERT_EQUAL_STRING(expectedSlot.c_str(), runningSlot().c_str());
+    TEST_ASSERT_TRUE(esp.updates().pending());
+    const espmgr::UpdateRecord& record = esp.updates().lastResult();
+    TEST_ASSERT_EQUAL(UpdateOutcome::Pending, record.outcome);
+    TEST_ASSERT_EQUAL(espmgr::UpdateMethod::Upload, record.method);
+}
+
+void test_connecting_confirms_the_upload()
+{
+    connect();
+    TEST_ASSERT_TRUE(processUntil([] { return !esp.updates().pending(); }, 5000));
+    const espmgr::UpdateRecord& record = esp.updates().lastResult();
+    TEST_ASSERT_EQUAL(UpdateOutcome::Succeeded, record.outcome);
+    TEST_ASSERT_EQUAL_STRING("2.0.0", record.fromVersion.c_str());
+    TEST_ASSERT_EQUAL_STRING("4.0.0", record.toVersion.c_str());
+    TEST_ASSERT_EQUAL(espmgr::UpdateMethod::Upload, record.method);
+}
+
+void fifthBoot()
+{
+    setUpUpdates(false);
+    esp.begin();
+    RUN_TEST(test_uploaded_firmware_starts_pending_in_the_other_slot);
+    RUN_TEST(test_connecting_confirms_the_upload);
 }
 
 void test_needs_the_host()
@@ -376,12 +511,18 @@ void setup()
     {
         thirdBoot();
     }
-    else
+    else if (boot == 4)
     {
         fourthBoot();
     }
-    // Leave the board as the other tests expect it: no Saved Network, not associated.
+    else
+    {
+        fifthBoot();
+    }
+    // Leave the board as the other tests expect it: no Saved Network, no management password,
+    // not associated.
     esp.networkReset();
+    clearManagementPassword();
     WiFi.disconnect();
     delay(200);
     UNITY_END();

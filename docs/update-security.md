@@ -48,6 +48,8 @@ Since the channel is signed, a Manifest made for `beta` is refused on `stable`. 
 5. The image is downloaded straight into the other slot while its SHA-256 is computed. Its size and SHA-256 must be the signed ones (`SizeMismatch`, `HashMismatch`), or the slot is never booted.
 6. After the restart the new firmware is *pending* until it connects to a Saved Network or has run for 10 minutes (or your sketch calls `markValid()` after `confirmManually()`). A restart before that rolls back.
 
+**Installing from a file** (`allowUpload()`) goes through the same steps, without the first: the Owner's browser sends the Manifest's fields to the Management Interface, which checks 2 to 4 (and the install condition) before it opens the upload port. Step 5 then hashes the image as it arrives over the local network instead of from the server, and step 6 is the same. The upload itself is plain HTTP, like the rest of the Management Interface, so HTTPS protects nothing there; the signature still decides what is installed. Someone on the local network who has the management password can install any release you signed for the device's channel (a newer one, or a downgrade you signed for its version), and nothing else. The upload port only accepts the browser that asked for the token, once, within 60 seconds.
+
 Without `setPublicKey()`, every install is refused, unless the sketch calls `allowUnsigned()`, which is for the bench only and logs a warning at `begin()`.
 
 Devices on 0.6.0 checked a different signature, over the image alone. `sign-firmware.py` still writes it by default; leave it out (`--no-legacy-signature`) once no such devices are left. EspManager 0.7.0 and later ignore it.
@@ -201,6 +203,7 @@ The dates come from `scripts/root-cas.json`, which `scripts/update-root-cas.py` 
 | Your network (between device and server) | Block updates; see that the device asks, and when | Read the Manifest or image, or send anything the device accepts |
 | The server's TLS key, or a certificate for its name from a CA the device trusts | Answer in the server's place: hold back updates, offer releases you signed for that channel earlier, read the device token | Install anything you didn't sign for that channel |
 | Your Update Server (or its admin account) | Hold back updates, serve an older signed release of the channel, delete releases | Install anything you didn't sign; esp-manager-server also never holds the Signing Key |
+| The Management Interface's password, on the device's network | Install from a file any release you signed for the device's channel that it would accept from the server | Install anything you didn't sign for that channel |
 | Your Signing Key, plus one of the above | Install anything on devices that trust that key | Reach devices that installed a bridge to a new key at a new address |
 
 An older signed release is no downgrade risk: a device never installs a version older than it runs, except a signed downgrade that names its exact version, and only when the sketch allows downgrades.
