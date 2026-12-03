@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-03
+
+The Owner can install firmware from a file in the Management Interface, with the same checks as an update from a server.
+
 ### Added
 
 - Installing firmware from a file (#50, #51, #52, ADR 0010).
@@ -139,7 +143,8 @@ The first release: connecting, setup from a phone and an optional management pag
 - Examples: `Basic`, and `Button`, which opens the Provisioning Portal on a short press of the BOOT button and starts a Network Reset or Factory Reset when it's held (#20).
 - Hardware interfaces (`WifiDriver`, `Storage`, `Clock`, `HttpServer`, `LogSink`, `System`) with ESP32 implementations, fakes and host unit tests, plus on-device tests and the scripts to build and run them (#3, #28).
 
-[Unreleased]: https://github.com/richarddeweerd/esp-manager/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/richarddeweerd/esp-manager/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/richarddeweerd/esp-manager/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/richarddeweerd/esp-manager/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/richarddeweerd/esp-manager/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/richarddeweerd/esp-manager/compare/v0.6.0...v0.7.0
