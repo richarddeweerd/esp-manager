@@ -7,6 +7,15 @@ All notable changes to this project are documented here. The format follows [Kee
 ### Added
 
 - `esp.onNetworksChanged()`: the Saved Networks changed, from the sketch, either web site, a Network Reset or a Factory Reset. Not called when the list loads at `begin()`, or for a change that leaves it as it was (#55, US12.2.3).
+- Static addresses from the web (#54, US13.2.1, US13.2.2). The Provisioning Portal's network screen and the Management Interface's *Add network* sheet have a *Static IP address* checkbox with IP address, gateway, subnet mask and two DNS servers. `/api/connect` and `/api/networks/add` take `addressing=static` with `ip`, `gateway`, `subnet`, `dns1`, `dns2`; the portal tests the network with that address before saving it. Refusals answer `static-ip-missing`, `subnet-invalid` or `address-invalid` (text that isn't IPv4). `GET /api/networks` lists a network's `ip` when it has a static address.
+
+### Changed
+
+- Picking an open network in the Provisioning Portal shows the network screen (with the address option) before connecting, instead of connecting at once.
+
+### Fixed
+
+- A Saved Network refused for its static address now reports `static-ip-missing` or `subnet-invalid`, not `password-invalid`.
 
 ## [0.10.0] - 2026-12-03
 

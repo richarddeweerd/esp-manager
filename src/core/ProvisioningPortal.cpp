@@ -1,6 +1,7 @@
 #include "core/ProvisioningPortal.h"
 
 #include "core/JsonWriter.h"
+#include "core/NetworkForm.h"
 #include "web/Pages.h"
 
 #include <algorithm>
@@ -405,7 +406,8 @@ void ProvisioningPortal::sendScan(const HttpRequest& request)
     http_.send(200, "application/json", json.str());
 }
 
-// POST /api/connect with ssid, password and, to skip the test, saveAnyway=1. With the
+// POST /api/connect with the network's fields (see readNetworkForm()) and, to skip the test,
+// saveAnyway=1. With the
 // Management Interface enabled, managementPassword too; it may be left empty when one is stored.
 // Settings come as `setting.<key>`; during first setup the required ones must be there.
 void ProvisioningPortal::receiveNetwork(const HttpRequest& request)
@@ -422,9 +424,7 @@ void ProvisioningPortal::receiveNetwork(const HttpRequest& request)
     }
 
     SavedNetwork network;
-    network.ssid = request.arg("ssid").value_or("");
-    network.password = request.arg("password").value_or("");
-    const SavedNetwork::Problem problem = network.validate();
+    const SavedNetwork::Problem problem = readNetworkForm(request, network);
     if (problem != SavedNetwork::Problem::None)
     {
         log_.info("portal", "refused a network: %s", toString(problem));

@@ -338,6 +338,23 @@ void test_management_interface_logs_the_host_in()
     TEST_ASSERT_EQUAL_STRING("ok", answer.substr(10).c_str());
 }
 
+// The host saved the test network again with a static address through the Management Interface
+// in the previous test (US13.2.1, US13.2.2).
+void test_static_address_from_the_management_interface()
+{
+    HOSTLINK_REQUIRE_NETWORK();
+    const espmgr::SavedNetwork network = esp.networks().list()[0];
+    TEST_ASSERT_EQUAL_STRING(hostlink::testSsid.c_str(), network.ssid.c_str());
+    TEST_ASSERT_FALSE_MESSAGE(network.dhcp, "the host didn't save a static address");
+    TEST_ASSERT_EQUAL_STRING("10.42.0.5", network.staticIp.ip.toString().c_str());
+    TEST_ASSERT_TRUE_MESSAGE(reconnect(), "not reconnected within 30 s");
+    TEST_ASSERT_EQUAL_STRING("10.42.0.5", WiFi.localIP().toString().c_str());
+
+    TEST_ASSERT_TRUE(esp.networks().save(hostlink::testSsid, hostlink::testPassword));
+    TEST_ASSERT_TRUE_MESSAGE(reconnect(), "not reconnected within 30 s");
+    TEST_ASSERT_NOT_EQUAL(5, WiFi.localIP()[3]);
+}
+
 // Keeps calling process() until connected to `ssid`, for at most `timeoutMs`.
 bool waitForConnectionTo(const std::string& ssid, uint32_t timeoutMs)
 {
@@ -479,6 +496,7 @@ void setup()
     RUN_TEST(test_stop_portal_closes_the_access_point);
     RUN_TEST(test_portal_password_makes_the_access_point_wpa2);
     RUN_TEST(test_management_interface_logs_the_host_in);
+    RUN_TEST(test_static_address_from_the_management_interface);
     RUN_TEST(test_moves_between_two_saved_networks);
     RUN_TEST(test_connection_history_records_the_moves);
     RUN_TEST(test_network_reset_leaves_and_opens_the_portal);
