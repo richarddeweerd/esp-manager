@@ -33,8 +33,8 @@ void setup()
     Serial.begin(115200);
 
     esp.ntp()
-        .enable()
-        .ownerCanEdit()           // a Time Section with the zone picker, before begin()
+        .enable()                 // on unless the Owner turns it off in the Time Section
+        .ownerCanEdit()           // a Time Section with the switch and zone picker, before begin()
         .editableInManagement();  // and in the Management Interface too
     esp.ntp().setTimezone("CET-1CEST,M3.5.0,M10.5.0/3");  // until the Owner picks a zone
     esp.management().enable();

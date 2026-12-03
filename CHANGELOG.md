@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- The Time Section from `esp.ntp().ownerCanEdit()` starts with a *Network time* checkbox (key `time-enabled`), so the Owner can switch Network Time on or off. It's ticked when the sketch called `enable()`; an Owner's different choice overrides `enable()`/`disable()` until a Settings Reset. `esp.ntp().enabled()` reports what's in effect (#60, US18.9.1).
+
+### Added
+
 - `esp.onNetworksChanged()`: the Saved Networks changed, from the sketch, either web site, a Network Reset or a Factory Reset. Not called when the list loads at `begin()`, or for a change that leaves it as it was (#55, US12.2.3).
 - Static addresses from the web (#54, US13.2.1, US13.2.2). The Provisioning Portal's network screen and the Management Interface's *Add network* sheet have a *Static IP address* checkbox with IP address, gateway, subnet mask and two DNS servers. `/api/connect` and `/api/networks/add` take `addressing=static` with `ip`, `gateway`, `subnet`, `dns1`, `dns2`; the portal tests the network with that address before saving it. Refusals answer `static-ip-missing`, `subnet-invalid` or `address-invalid` (text that isn't IPv4). `GET /api/networks` lists a network's `ip` when it has a static address.
 

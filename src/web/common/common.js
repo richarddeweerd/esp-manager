@@ -220,7 +220,7 @@ function readSettingFields(form, root) {
 }
 
 // The Time Section's labels come from the page text, not from the device.
-const TIME_LABELS = { "time-server": "ntpServer", "time-fallback": "ntpFallback" };
+const TIME_LABELS = { "time-enabled": "networkTime", "time-server": "ntpServer", "time-fallback": "ntpFallback" };
 
 // One Setting's field, with its error if it has one.
 function settingField(form, setting) {
@@ -231,8 +231,9 @@ function settingField(form, setting) {
   const problem = form.settingErrors[setting.key];
   const error = problem ? `<p class="error">${esc(problem)}</p>` : "";
   if (setting.type === "checkbox") {
+    const hint = setting.key === "time-enabled" ? `<p class="muted hint">${esc(STRINGS.networkTimeHint)}</p>` : "";
     return `<label class="check setting"><input type="checkbox" id="${id}" data-setting="${key}"
-      ${value === "1" ? "checked" : ""}> ${label}</label>${error}`;
+      ${value === "1" ? "checked" : ""}> ${label}</label>${hint}${error}`;
   }
   let control;
   let after = "";
@@ -271,9 +272,11 @@ function settingFields(form, section) {
     ? `<label class="check"><input type="checkbox" data-act="toggle" ${form.showPassword ? "checked" : ""}>
         ${esc(STRINGS.showPassword)}</label>` : "";
   const time = section.settings.some((setting) => setting.key === "time-zone");
-  const fields = section.settings.filter((setting) => !(time && /^time-(zone|dst|posix)$/.test(setting.key)))
+  // The Time Section starts with its on/off switch, then the zone.
+  const fields = section.settings.filter((setting) => !(time && /^time-(enabled|zone|dst|posix)$/.test(setting.key)))
     .map((setting) => settingField(form, setting)).join("");
-  return (time ? zoneFields(form, section) : "") + fields + toggle;
+  const enabled = section.settings.find((setting) => setting.key === "time-enabled");
+  return (enabled ? settingField(form, enabled) : "") + (time ? zoneFields(form, section) : "") + fields + toggle;
 }
 
 const isTimeSection = (section) => section.settings.some((setting) => setting.key === "time-zone");

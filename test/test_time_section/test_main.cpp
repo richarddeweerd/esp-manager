@@ -1,5 +1,5 @@
-// The Owner's time zone and servers through the Time Section (US18.2.4, US18.3.1, F18.9), and
-// Synchronise now in the Management Interface (US18.6.1).
+// The Owner's time zone, servers and on/off switch through the Time Section (US18.2.4, US18.3.1,
+// US18.9.1), and Synchronise now in the Management Interface (US18.6.1).
 
 #include <DigestClient.h>
 #include <EspManager.h>
@@ -29,6 +29,7 @@ struct Device
     explicit Device(FakePlatform& platform) : fakes(platform)
     {
         fakes.wifi.scanStartSucceeds = false;
+        esp.setLogLevel(espmgr::LogLevel::Info);
     }
 
     FakePlatform& fakes;
@@ -118,7 +119,8 @@ void test_owner_editing_adds_the_time_section()
     d.esp.ntp().ownerCanEdit();
     TEST_ASSERT_EQUAL_UINT(1, d.esp.settings().sections().size());
     TEST_ASSERT_EQUAL_STRING("Time", d.esp.settings().sections()[0].title().c_str());
-    TEST_ASSERT_EQUAL_UINT(3, d.esp.settings().count());
+    TEST_ASSERT_EQUAL_UINT(4, d.esp.settings().count());
+    TEST_ASSERT_NOT_NULL(d.esp.settings().find("time-enabled"));
     TEST_ASSERT_NOT_NULL(d.esp.settings().find("time-zone"));
     TEST_ASSERT_NOT_NULL(d.esp.settings().find("time-dst"));
     TEST_ASSERT_NOT_NULL(d.esp.settings().find("time-posix"));
@@ -126,7 +128,7 @@ void test_owner_editing_adds_the_time_section()
     TEST_ASSERT_EQUAL_STRING("1", d.esp.settings().find("time-dst")->text().c_str());
 
     d.esp.ntp().ownerCanEditServers();
-    TEST_ASSERT_EQUAL_UINT(5, d.esp.settings().count());
+    TEST_ASSERT_EQUAL_UINT(6, d.esp.settings().count());
     TEST_ASSERT_EQUAL_UINT(1, d.esp.settings().sections().size());
 }
 
@@ -288,6 +290,117 @@ void test_sync_now_needs_the_password()
     TEST_ASSERT_EQUAL_INT(0, fakes.time.restarts);
 }
 
+// --- The Owner's Network time switch (US18.9.1) ---
+
+void test_the_switch_follows_the_sketch_until_the_owner_changes_it()
+{
+    FakePlatform fakes;
+    Device d(fakes);
+    d.esp.ntp().ownerCanEdit();
+    const Setting* setting = d.esp.settings().find(NetworkTime::kEnabledKey);
+    TEST_ASSERT_EQUAL_STRING("0", setting->text().c_str());
+    d.esp.ntp().enable();
+    TEST_ASSERT_EQUAL_STRING("1", setting->text().c_str());
+    d.connect();
+    TEST_ASSERT_TRUE(d.esp.ntp().enabled());
+    TEST_ASSERT_EQUAL_INT(1, fakes.time.starts);
+
+    d.esp.ntp().disable();
+    TEST_ASSERT_EQUAL_STRING("0", setting->text().c_str());
+    TEST_ASSERT_FALSE(d.esp.ntp().enabled());
+    TEST_ASSERT_FALSE(fakes.time.running);
+}
+
+void test_the_owner_turns_network_time_on()
+{
+    FakePlatform fakes;
+    Device d(fakes);
+    d.esp.ntp().ownerCanEdit();
+    d.connect();
+    TEST_ASSERT_EQUAL_INT(0, fakes.time.starts);
+    d.apply({{"time-enabled", "1"}});
+    TEST_ASSERT_TRUE(d.esp.ntp().enabled());
+    d.esp.process();  // starts on the next process(), as enable() does
+    TEST_ASSERT_EQUAL_INT(1, fakes.time.starts);
+    TEST_ASSERT_TRUE(d.esp.status().time.enabled);
+    TEST_ASSERT_TRUE(fakes.log.contains("the Owner turned Network Time on"));
+
+    // The sketch's disable() doesn't undo the Owner's choice.
+    d.esp.ntp().disable();
+    TEST_ASSERT_TRUE(d.esp.ntp().enabled());
+}
+
+void test_the_owner_turns_network_time_off()
+{
+    FakePlatform fakes;
+    Device d(fakes);
+    d.esp.ntp().ownerCanEdit().enable();
+    d.connect();
+    TEST_ASSERT_TRUE(fakes.time.running);
+    d.apply({{"time-enabled", "0"}});
+    TEST_ASSERT_FALSE(d.esp.ntp().enabled());
+    TEST_ASSERT_FALSE(fakes.time.running);
+    TEST_ASSERT_FALSE(d.esp.ntp().sync());
+    d.esp.ntp().enable();
+    TEST_ASSERT_FALSE(d.esp.ntp().enabled());
+}
+
+void test_the_owners_choice_is_stored_and_applies_at_begin()
+{
+    FakePlatform fakes;
+    {
+        Device first(fakes);
+        first.esp.ntp().ownerCanEdit();
+        first.connect();
+        first.apply({{"time-enabled", "1"}});
+        first.esp.process();
+    }
+    Device second(fakes);
+    second.esp.ntp().ownerCanEdit();
+    second.connect();
+    TEST_ASSERT_TRUE(second.esp.ntp().enabled());
+    TEST_ASSERT_EQUAL_INT(2, fakes.time.starts);
+}
+
+void test_a_choice_equal_to_the_sketchs_keeps_following_the_sketch()
+{
+    FakePlatform fakes;
+    {
+        Device first(fakes);
+        first.esp.ntp().ownerCanEdit().enable();
+        first.connect();
+        first.apply({{"time-enabled", "1"}});
+    }
+    // New firmware that leaves Network Time off.
+    Device second(fakes);
+    second.esp.ntp().ownerCanEdit();
+    second.connect();
+    TEST_ASSERT_FALSE(second.esp.ntp().enabled());
+}
+
+void test_a_settings_reset_brings_back_the_sketchs_choice()
+{
+    FakePlatform fakes;
+    Device d(fakes);
+    d.esp.ntp().ownerCanEdit().enable();
+    d.connect();
+    d.apply({{"time-enabled", "0"}});
+    TEST_ASSERT_FALSE(d.esp.ntp().enabled());
+    TEST_ASSERT_TRUE(d.esp.settingsReset());
+    d.esp.process();
+    TEST_ASSERT_TRUE(d.esp.ntp().enabled());
+    d.esp.process();
+    TEST_ASSERT_TRUE(fakes.time.running);
+}
+
+void test_the_switch_is_in_management_only_when_marked()
+{
+    FakePlatform fakes;
+    Device d(fakes);
+    d.esp.ntp().ownerCanEdit().editableInManagement();
+    TEST_ASSERT_TRUE(d.esp.settings().find(NetworkTime::kEnabledKey)->isEditableInManagement());
+}
+
 int main()
 {
     UNITY_BEGIN();
@@ -302,5 +415,12 @@ int main()
     RUN_TEST(test_the_section_is_in_management_only_when_marked);
     RUN_TEST(test_sync_now_in_management);
     RUN_TEST(test_sync_now_needs_the_password);
+    RUN_TEST(test_the_switch_follows_the_sketch_until_the_owner_changes_it);
+    RUN_TEST(test_the_owner_turns_network_time_on);
+    RUN_TEST(test_the_owner_turns_network_time_off);
+    RUN_TEST(test_the_owners_choice_is_stored_and_applies_at_begin);
+    RUN_TEST(test_a_choice_equal_to_the_sketchs_keeps_following_the_sketch);
+    RUN_TEST(test_a_settings_reset_brings_back_the_sketchs_choice);
+    RUN_TEST(test_the_switch_is_in_management_only_when_marked);
     return UNITY_END();
 }

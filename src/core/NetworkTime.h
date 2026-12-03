@@ -33,6 +33,7 @@ public:
     static constexpr uint32_t kAnswerTimeoutMs = 30000;
 
     // The keys of the Time Section's Settings; a sketch can't declare Settings with these.
+    static constexpr const char* kEnabledKey = "time-enabled";
     static constexpr const char* kZoneKey = "time-zone";
     static constexpr const char* kDstKey = "time-dst";
     static constexpr const char* kPosixKey = "time-posix";
@@ -49,9 +50,12 @@ public:
 
     // Turns syncing on: the first sync starts when the station connects, or at once if it's
     // connected already. May be called at any time. Returns *this, so calls can be chained.
+    // With ownerCanEdit(), this is the default of the Owner's "Network time" checkbox: an Owner
+    // who changed it overrides the sketch until a Settings Reset (US18.9.1).
     NetworkTime& enable();
     // Stops syncing; the clock keeps running and synchronised() stays as it is.
     NetworkTime& disable();
+    // Whether Network Time is on: the Owner's choice if they made one, else the sketch's.
     bool enabled() const
     {
         return enabled_;
@@ -81,7 +85,8 @@ public:
     // The POSIX string in use: the Owner's, or else the Developer's.
     std::string timezone() const;
 
-    // Lets the Owner pick the time zone in the web pages: a "Time" Section of Settings with a list
+    // Lets the Owner pick the time zone in the web pages: a "Time" Section of Settings with a
+    // "Network time" checkbox to switch it on or off (ticked when the sketch enabled it), a list
     // of named zones (the phone's own preselected) and a "Daylight saving time" checkbox for zones
     // that have it. Call it before begin(), like any Setting. The Owner's zone overrides
     // setTimezone(); a Settings Reset goes back to it. The Section shows in the Provisioning
@@ -140,6 +145,10 @@ private:
     std::vector<std::string> activeServers() const;
     bool ownerZone() const;
     void applyTimezone();
+    // Starts or stops syncing to match enabled(): the Owner's checkbox, else wanted_.
+    void applyEnabled();
+    void start();
+    void stop();
 
     TimeDriver& driver_;
     Clock& clock_;
@@ -155,6 +164,7 @@ private:
     uint32_t intervalMs_ = kDefaultSyncIntervalMs;
 
     // The Time Section's Settings, once declared.
+    CheckboxSetting* enabledSetting_ = nullptr;
     TextSetting* zoneSetting_ = nullptr;
     CheckboxSetting* dstSetting_ = nullptr;
     TextSetting* posixSetting_ = nullptr;
@@ -162,6 +172,8 @@ private:
     TextSetting* fallbackSetting_ = nullptr;
     bool editableInManagement_ = false;
 
+    // The sketch's choice, from enable() and disable(); enabled_ is what's in effect.
+    bool wanted_ = false;
     bool enabled_ = false;
     bool begun_ = false;
     bool started_ = false;

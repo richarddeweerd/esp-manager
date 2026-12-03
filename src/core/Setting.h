@@ -12,6 +12,7 @@ namespace espmgr
 {
 
 class Settings;
+class NetworkTime;
 
 // A named, typed value the Developer declares for their firmware through esp.settings(), which
 // the Owner edits in the web pages (EP06). The library owns the value, so every change is
@@ -295,6 +296,18 @@ protected:
     }
 
 private:
+    // Built-in Settings whose default follows the sketch (Network Time's on/off switch). A value
+    // still at the old default follows it; an Owner's different value stays.
+    friend class NetworkTime;
+    void followDefault(const T& value)
+    {
+        if (value_ == default_ && !stale_)
+        {
+            value_ = value;
+        }
+        default_ = value;
+    }
+
     Check checkContent(const T& value) const
     {
         const Problem problem = checkBuiltIn(value);
