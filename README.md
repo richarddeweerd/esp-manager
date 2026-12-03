@@ -78,7 +78,7 @@ lib_deps = richarddeweerd/EspManager@^0.10.0
 
 Keep the `richarddeweerd/` part: the Registry also has two older ESP8266 libraries called ESPManager and espManager, which are something else.
 
-With the Arduino IDE: install the "esp32" boards package by Espressif, version 3.x, from the Boards Manager. Then download the repository as a ZIP from GitHub and add it with *Sketch → Include Library → Add .ZIP Library…*. The library is built and tested with PlatformIO only, so the Arduino IDE is untested.
+With the Arduino IDE: install the "esp32" boards package by Espressif, version 3.x, from the Boards Manager. Then download the repository as a ZIP from GitHub and add it with *Sketch → Include Library → Add .ZIP Library…*. Every example is compiled with `arduino-cli` and Arduino-ESP32 3.3.12 on each change, as well as with PlatformIO; the on-device tests run PlatformIO builds.
 
 The library isn't in the Arduino Library Manager yet.
 
@@ -617,7 +617,7 @@ The pages fetch these from `GET /api/ui`, `GET /custom.css` and `GET /logo`, whi
 - [DeviceName](examples/DeviceName): the device's own name prefix, so each board is `lamp-` plus its MAC digits, and a WPA2 password for the Provisioning Portal's access point.
 - [Settings](examples/Settings): your own settings in two Sections, with validation, a password, some marked for the Management Interface, and `onSettingChanged`.
 - [NetworkTime](examples/NetworkTime): Network Time with the Owner's time zone, editable in both web pages, printing the local time every minute.
-- [Updates](examples/Updates): firmware updates from your own server, checked once a day and installed by the Owner from the Management Interface, or installed from a file the Owner picks there, with the progress printed. Needs the `min_spiffs.csv` partition table.
+- [Updates](examples/Updates): firmware updates from your own server, checked once a day and installed by the Owner from the Management Interface, or installed from a file the Owner picks there, with the progress printed. Needs the `min_spiffs.csv` partition table (*Minimal SPIFFS* in the Arduino IDE).
 - [Branding](examples/Branding): a title, an SVG logo, a fixed light theme and a teal accent in your own CSS, on both web pages.
 - [Diagnostics](examples/Diagnostics): a log handler printing the library's lines in its own format, and every minute the status, with why the device last started, and the Connection History.
 - [Button](examples/Button): the board's BOOT button opens the Provisioning Portal on a short press, starts a Network Reset when held for 5 seconds and a Factory Reset when held for 10, acting when it's let go. It's polled from `loop()` without `delay()`, and the serial monitor says what letting go will do. Build with `-D BUTTON_PIN=<n>` for another pin.
