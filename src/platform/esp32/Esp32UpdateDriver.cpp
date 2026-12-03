@@ -3,11 +3,16 @@
 #include <esp_crt_bundle.h>
 #include <esp_http_client.h>
 #include <esp_ota_ops.h>
+#include <esp_timer.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
+#include <lwip/sockets.h>
 #include <mbedtls/pk.h>
 #include <mbedtls/sha256.h>
 
+#include <cctype>
+#include <cerrno>
+#include <cstdlib>
 #include <cstring>
 #include <memory>
 
@@ -21,37 +26,272 @@ constexpr uint32_t kTaskStack = 8192;
 constexpr int kTimeoutMs = 15000;
 constexpr int kMaxRedirects = 3;
 constexpr size_t kChunk = 4096;
+// The upload's request line and headers may take this many bytes.
+constexpr size_t kMaxHeaders = 2048;
+// The receiver gives up on its own this long after receive(), in case nobody aborts it; the core
+// aborts an unused token after 60 s.
+constexpr int64_t kReceiveLimitMs = 70000;
+// A connection that sends nothing for this long is dropped.
+constexpr int kIdleMs = 10000;
+// How often the receiver looks at abort() while it waits.
+constexpr int kPollMs = 200;
+
+int64_t nowMs()
+{
+    return esp_timer_get_time() / 1000;
+}
+
+// Streams an image into the other OTA slot and hashes it, for a download and an upload alike.
+class OtaWriter
+{
+public:
+    // Starts writing an image of `size` bytes into the next OTA slot.
+    UpdateErrorCode begin(size_t size, const esp_partition_t*& partition)
+    {
+        partition = esp_ota_get_next_update_partition(nullptr);
+        if (partition == nullptr)
+        {
+            return UpdateErrorCode::NoOtaPartition;
+        }
+        if (esp_ota_begin(partition, size, &ota_) != ESP_OK)
+        {
+            return UpdateErrorCode::WriteFailed;
+        }
+        mbedtls_sha256_init(&sha_);
+        mbedtls_sha256_starts(&sha_, 0);
+        open_ = true;
+        return UpdateErrorCode::None;
+    }
+
+    UpdateErrorCode write(const char* data, size_t size)
+    {
+        mbedtls_sha256_update(&sha_, reinterpret_cast<const unsigned char*>(data), size);
+        return esp_ota_write(ota_, data, size) == ESP_OK ? UpdateErrorCode::None
+                                                         : UpdateErrorCode::WriteFailed;
+    }
+
+    // Ends the image: keeps it when `error` is None and it's a valid app image, else drops it.
+    // Returns the final error and leaves the SHA-256 of what was written in `hash`.
+    UpdateErrorCode end(UpdateErrorCode error, UpdateDriver::Sha256& hash)
+    {
+        if (!open_)
+        {
+            return error;
+        }
+        open_ = false;
+        mbedtls_sha256_finish(&sha_, hash.data());
+        mbedtls_sha256_free(&sha_);
+        if (error != UpdateErrorCode::None)
+        {
+            esp_ota_abort(ota_);
+            return error;
+        }
+        // Not a valid app image otherwise.
+        return esp_ota_end(ota_) == ESP_OK ? UpdateErrorCode::None : UpdateErrorCode::WriteFailed;
+    }
+
+private:
+    esp_ota_handle_t ota_ = 0;
+    mbedtls_sha256_context sha_{};
+    bool open_ = false;
+};
+
+bool equalsIgnoreCase(const std::string& a, const char* b)
+{
+    const size_t length = std::strlen(b);
+    if (a.size() != length)
+    {
+        return false;
+    }
+    for (size_t i = 0; i < length; ++i)
+    {
+        if (std::tolower(static_cast<unsigned char>(a[i])) !=
+            std::tolower(static_cast<unsigned char>(b[i])))
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+// Compares in constant time, so the answer's timing doesn't give away the token.
+bool sameSecret(const std::string& a, const std::string& b)
+{
+    uint8_t difference = a.size() == b.size() ? 0 : 1;
+    for (size_t i = 0; i < a.size(); ++i)
+    {
+        difference |= static_cast<uint8_t>(a[i] ^ (i < b.size() ? b[i] : 0));
+    }
+    return difference == 0;
+}
+
+bool sendAll(int connection, const std::string& text)
+{
+    size_t sent = 0;
+    while (sent < text.size())
+    {
+        const int result = send(connection, text.data() + sent, text.size() - sent, 0);
+        if (result <= 0)
+        {
+            return false;
+        }
+        sent += static_cast<size_t>(result);
+    }
+    return true;
+}
+
+// A request's line and headers.
+struct RequestHead
+{
+    std::string method;
+    std::string target;
+    std::string contentLength;
+    std::string origin;
+    bool chunked = false;
+    bool expectContinue = false;
+};
+
+// Parses what came before the blank line; false if it isn't an HTTP/1.x request.
+bool parseHead(const std::string& text, RequestHead& head)
+{
+    size_t lineEnd = text.find("\r\n");
+    const std::string line = text.substr(0, lineEnd);
+    const size_t first = line.find(' ');
+    const size_t second = line.find(' ', first + 1);
+    if (first == std::string::npos || second == std::string::npos ||
+        line.compare(second + 1, 7, "HTTP/1.") != 0)
+    {
+        return false;
+    }
+    head.method = line.substr(0, first);
+    head.target = line.substr(first + 1, second - first - 1);
+    while (lineEnd != std::string::npos && lineEnd + 2 < text.size())
+    {
+        const size_t start = lineEnd + 2;
+        lineEnd = text.find("\r\n", start);
+        const std::string header = text.substr(start, lineEnd - start);
+        const size_t colon = header.find(':');
+        if (colon == std::string::npos)
+        {
+            continue;
+        }
+        const std::string name = header.substr(0, colon);
+        size_t valueStart = colon + 1;
+        while (valueStart < header.size() && header[valueStart] == ' ')
+        {
+            ++valueStart;
+        }
+        std::string value = header.substr(valueStart);
+        while (!value.empty() && value.back() == ' ')
+        {
+            value.pop_back();
+        }
+        if (equalsIgnoreCase(name, "Content-Length"))
+        {
+            head.contentLength = value;
+        }
+        else if (equalsIgnoreCase(name, "Origin"))
+        {
+            head.origin = value;
+        }
+        else if (equalsIgnoreCase(name, "Transfer-Encoding"))
+        {
+            head.chunked = true;
+        }
+        else if (equalsIgnoreCase(name, "Expect"))
+        {
+            head.expectContinue = equalsIgnoreCase(value, "100-continue");
+        }
+    }
+    return true;
+}
+
+// The Management Interface runs on port 80, so its origin is "http://<host>" without a port. Only
+// such an origin may read the answer across ports.
+std::string allowedOrigin(const std::string& origin)
+{
+    if (origin.size() > 200 || origin.rfind("http://", 0) != 0 || origin.size() == 7)
+    {
+        return std::string();
+    }
+    for (size_t i = 7; i < origin.size(); ++i)
+    {
+        const char c = origin[i];
+        if (c == ':' || c == '/' || c <= ' ' || c == 0x7f)
+        {
+            return std::string();
+        }
+    }
+    return origin;
+}
+
+std::string corsHeaders(const std::string& origin)
+{
+    return origin.empty() ? std::string()
+                          : "Access-Control-Allow-Origin: " + origin + "\r\nVary: Origin\r\n";
+}
 
 }  // namespace
 
 bool Esp32UpdateDriver::fetch(const UpdateRequest& request, size_t maxBytes)
-{
-    return start(request, maxBytes, false);
-}
-
-bool Esp32UpdateDriver::download(const UpdateRequest& request, size_t size)
-{
-    return start(request, size, true);
-}
-
-bool Esp32UpdateDriver::receive(uint16_t, const std::string&, Ipv4Address, size_t)
-{
-    // Receiving an uploaded image isn't built yet (#51), so an upload is refused as busy.
-    return false;
-}
-
-bool Esp32UpdateDriver::start(const UpdateRequest& request, size_t limit, bool download)
 {
     if (state_.load() == JobState::Running)
     {
         return false;
     }
     request_ = request;
+    return start(Job::Fetch, maxBytes);
+}
+
+bool Esp32UpdateDriver::download(const UpdateRequest& request, size_t size)
+{
+    if (state_.load() == JobState::Running)
+    {
+        return false;
+    }
+    request_ = request;
+    return start(Job::Download, size);
+}
+
+bool Esp32UpdateDriver::receive(uint16_t port, const std::string& token, Ipv4Address client,
+                                size_t size)
+{
+    if (state_.load() == JobState::Running)
+    {
+        return false;
+    }
+    // Opened here, so a port that's taken refuses the upload at once.
+    const int listener = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    if (listener < 0)
+    {
+        return false;
+    }
+    const int reuse = 1;
+    setsockopt(listener, SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof(reuse));
+    sockaddr_in address = {};
+    address.sin_family = AF_INET;
+    address.sin_port = htons(port);
+    address.sin_addr.s_addr = htonl(INADDR_ANY);
+    if (bind(listener, reinterpret_cast<sockaddr*>(&address), sizeof(address)) != 0 ||
+        listen(listener, 2) != 0)
+    {
+        close(listener);
+        return false;
+    }
+    listener_ = listener;
+    token_ = token;
+    client_ = client;
+    request_ = UpdateRequest();
+    return start(Job::Receive, size);
+}
+
+bool Esp32UpdateDriver::start(Job job, size_t limit)
+{
+    job_ = job;
     limit_ = limit;
-    download_ = download;
     body_.clear();
     hash_ = Sha256{};
-    if (download)
+    if (job != Job::Fetch)
     {
         downloaded_ = false;
     }
@@ -63,6 +303,11 @@ bool Esp32UpdateDriver::start(const UpdateRequest& request, size_t limit, bool d
     if (xTaskCreate(runTask, "espmgr-ota", kTaskStack, this, tskIDLE_PRIORITY + 1, nullptr) !=
         pdPASS)
     {
+        if (listener_ >= 0)
+        {
+            close(listener_);
+            listener_ = -1;
+        }
         finish(JobState::Failed, UpdateErrorCode::LowMemory);
     }
     return true;
@@ -83,6 +328,19 @@ void Esp32UpdateDriver::finish(JobState state, UpdateErrorCode error)
 
 void Esp32UpdateDriver::run()
 {
+    if (job_ == Job::Receive)
+    {
+        runReceive();
+    }
+    else
+    {
+        runHttp();
+    }
+}
+
+void Esp32UpdateDriver::runHttp()
+{
+    const bool download = job_ == Job::Download;
     esp_http_client_config_t config = {};
     config.url = request_.url.c_str();
     config.timeout_ms = kTimeoutMs;
@@ -150,31 +408,21 @@ void Esp32UpdateDriver::run()
         esp_http_client_close(client);
         esp_http_client_cleanup(client);
         finish(JobState::Failed,
-               download_ ? UpdateErrorCode::SizeMismatch : UpdateErrorCode::ManifestInvalid);
+               download ? UpdateErrorCode::SizeMismatch : UpdateErrorCode::ManifestInvalid);
         return;
     }
 
-    esp_ota_handle_t ota = 0;
-    mbedtls_sha256_context sha;
-    if (download_)
+    OtaWriter writer;
+    if (download)
     {
-        partition_ = esp_ota_get_next_update_partition(nullptr);
-        if (partition_ == nullptr)
+        const UpdateErrorCode opened = writer.begin(limit_, partition_);
+        if (opened != UpdateErrorCode::None)
         {
             esp_http_client_close(client);
             esp_http_client_cleanup(client);
-            finish(JobState::Failed, UpdateErrorCode::NoOtaPartition);
+            finish(JobState::Failed, opened);
             return;
         }
-        if (esp_ota_begin(partition_, limit_, &ota) != ESP_OK)
-        {
-            esp_http_client_close(client);
-            esp_http_client_cleanup(client);
-            finish(JobState::Failed, UpdateErrorCode::WriteFailed);
-            return;
-        }
-        mbedtls_sha256_init(&sha);
-        mbedtls_sha256_starts(&sha, 0);
     }
 
     std::unique_ptr<char[]> buffer(new (std::nothrow) char[kChunk]);
@@ -204,16 +452,14 @@ void Esp32UpdateDriver::run()
         total += static_cast<size_t>(read);
         if (total > limit_)
         {
-            error = download_ ? UpdateErrorCode::SizeMismatch : UpdateErrorCode::ManifestInvalid;
+            error = download ? UpdateErrorCode::SizeMismatch : UpdateErrorCode::ManifestInvalid;
             break;
         }
-        if (download_)
+        if (download)
         {
-            mbedtls_sha256_update(&sha, reinterpret_cast<const unsigned char*>(buffer.get()),
-                                  static_cast<size_t>(read));
-            if (esp_ota_write(ota, buffer.get(), static_cast<size_t>(read)) != ESP_OK)
+            error = writer.write(buffer.get(), static_cast<size_t>(read));
+            if (error != UpdateErrorCode::None)
             {
-                error = UpdateErrorCode::WriteFailed;
                 break;
             }
         }
@@ -226,25 +472,181 @@ void Esp32UpdateDriver::run()
     esp_http_client_close(client);
     esp_http_client_cleanup(client);
 
-    if (download_)
+    if (download)
     {
-        mbedtls_sha256_finish(&sha, hash_.data());
-        mbedtls_sha256_free(&sha);
-        if (error != UpdateErrorCode::None)
-        {
-            esp_ota_abort(ota);
-        }
-        else if (esp_ota_end(ota) != ESP_OK)
-        {
-            // Not a valid app image.
-            error = UpdateErrorCode::WriteFailed;
-        }
-        else
-        {
-            downloaded_ = true;
-        }
+        error = writer.end(error, hash_);
+        downloaded_ = error == UpdateErrorCode::None;
     }
     finish(error == UpdateErrorCode::None ? JobState::Done : JobState::Failed, error);
+}
+
+void Esp32UpdateDriver::runReceive()
+{
+    const int64_t giveUpAt = nowMs() + kReceiveLimitMs;
+    UpdateErrorCode error = UpdateErrorCode::DownloadFailed;
+    bool served = false;
+    while (!served && !abort_.load() && nowMs() < giveUpAt)
+    {
+        fd_set ready;
+        FD_ZERO(&ready);
+        FD_SET(listener_, &ready);
+        timeval wait = {0, kPollMs * 1000};
+        if (select(listener_ + 1, &ready, nullptr, nullptr, &wait) <= 0)
+        {
+            continue;
+        }
+        sockaddr_in peer = {};
+        socklen_t peerSize = sizeof(peer);
+        const int connection = accept(listener_, reinterpret_cast<sockaddr*>(&peer), &peerSize);
+        if (connection < 0)
+        {
+            continue;
+        }
+        const uint32_t from = ntohl(peer.sin_addr.s_addr);
+        const Ipv4Address peerAddress(static_cast<uint8_t>(from >> 24),
+                                      static_cast<uint8_t>(from >> 16),
+                                      static_cast<uint8_t>(from >> 8), static_cast<uint8_t>(from));
+        // Only the browser that asked for the token may send the image.
+        if (peerAddress == client_)
+        {
+            const timeval idle = {0, kPollMs * 1000};
+            setsockopt(connection, SOL_SOCKET, SO_RCVTIMEO, &idle, sizeof(idle));
+            const timeval sendWait = {kIdleMs / 1000, 0};
+            setsockopt(connection, SOL_SOCKET, SO_SNDTIMEO, &sendWait, sizeof(sendWait));
+            served = serve(connection, error) == Served::Upload;
+        }
+        close(connection);
+    }
+    close(listener_);
+    listener_ = -1;
+    token_.assign(token_.size(), '\0');
+    token_.clear();
+    finish(error == UpdateErrorCode::None ? JobState::Done : JobState::Failed, error);
+}
+
+Esp32UpdateDriver::Served Esp32UpdateDriver::serve(int connection, UpdateErrorCode& error)
+{
+    std::unique_ptr<char[]> buffer(new (std::nothrow) char[kChunk]);
+    if (!buffer)
+    {
+        return Served::Ignored;
+    }
+    // Waits for data, looking at abort() now and then; false on silence, a closed connection or
+    // abort().
+    const auto receiveSome = [this, connection, &buffer](size_t most, int& got)
+    {
+        int64_t quietSince = nowMs();
+        while (!abort_.load())
+        {
+            got = recv(connection, buffer.get(), most, 0);
+            if (got > 0)
+            {
+                return true;
+            }
+            if (got == 0 || (errno != EAGAIN && errno != EWOULDBLOCK))
+            {
+                return false;
+            }
+            if (nowMs() - quietSince >= kIdleMs)
+            {
+                return false;
+            }
+        }
+        return false;
+    };
+
+    // The request line and headers.
+    std::string text;
+    size_t headEnd = std::string::npos;
+    while (headEnd == std::string::npos)
+    {
+        int got = 0;
+        if (text.size() >= kMaxHeaders || !receiveSome(kMaxHeaders - text.size(), got))
+        {
+            return Served::Ignored;
+        }
+        text.append(buffer.get(), static_cast<size_t>(got));
+        headEnd = text.find("\r\n\r\n");
+    }
+    RequestHead head;
+    if (!parseHead(text.substr(0, headEnd + 2), head))
+    {
+        return Served::Ignored;
+    }
+    const std::string expected = "/upload?token=";
+    if (head.target.size() != expected.size() + token_.size() ||
+        head.target.compare(0, expected.size(), expected) != 0 ||
+        !sameSecret(head.target.substr(expected.size()), token_))
+    {
+        return Served::Ignored;
+    }
+    const std::string cors = corsHeaders(allowedOrigin(head.origin));
+    if (head.method == "OPTIONS")
+    {
+        // The page's preflight for a cross-port POST; the token stays valid.
+        sendAll(connection, "HTTP/1.1 204 No Content\r\n" + cors +
+                                "Access-Control-Allow-Methods: POST\r\n"
+                                "Access-Control-Allow-Headers: Content-Type\r\n"
+                                "Access-Control-Max-Age: 60\r\n"
+                                "Content-Length: 0\r\nConnection: close\r\n\r\n");
+        return Served::Ignored;
+    }
+    char* end = nullptr;
+    const unsigned long length = std::strtoul(head.contentLength.c_str(), &end, 10);
+    if (head.method != "POST" || head.chunked || head.contentLength.empty() || *end != '\0' ||
+        length != limit_)
+    {
+        return Served::Ignored;
+    }
+
+    // From here on the token is used up: this is the upload, and it succeeds or fails.
+    if (head.expectContinue)
+    {
+        sendAll(connection, "HTTP/1.1 100 Continue\r\n\r\n");
+    }
+    OtaWriter writer;
+    error = writer.begin(limit_, partition_);
+    size_t total = 0;
+    if (error == UpdateErrorCode::None)
+    {
+        const size_t early = text.size() - (headEnd + 4);
+        if (early > limit_)
+        {
+            error = UpdateErrorCode::SizeMismatch;
+        }
+        else if (early > 0)
+        {
+            error = writer.write(text.data() + headEnd + 4, early);
+            total = early;
+            bytes_.store(total);
+        }
+    }
+    text.clear();
+    while (error == UpdateErrorCode::None && total < limit_)
+    {
+        int got = 0;
+        const size_t left = limit_ - total;
+        if (!receiveSome(left < kChunk ? left : kChunk, got))
+        {
+            error = UpdateErrorCode::DownloadFailed;
+            break;
+        }
+        error = writer.write(buffer.get(), static_cast<size_t>(got));
+        total += static_cast<size_t>(got);
+        bytes_.store(total);
+    }
+    error = writer.end(error, hash_);
+    downloaded_ = error == UpdateErrorCode::None;
+
+    const std::string answer = error == UpdateErrorCode::None
+                                   ? std::string("{\"ok\":true}")
+                                   : std::string("{\"error\":\"") + toString(error) + "\"}";
+    sendAll(connection,
+            std::string(error == UpdateErrorCode::None ? "HTTP/1.1 200 OK\r\n"
+                                                       : "HTTP/1.1 500 Internal Server Error\r\n") +
+                cors + "Content-Type: application/json\r\nContent-Length: " +
+                std::to_string(answer.size()) + "\r\nConnection: close\r\n\r\n" + answer);
+    return Served::Upload;
 }
 
 UpdateDriver::Status Esp32UpdateDriver::status() const
