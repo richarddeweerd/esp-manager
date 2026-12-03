@@ -119,7 +119,8 @@ void ProvisioningPortal::process()
     {
         return;
     }
-    if (connection_.state() == ConnectionState::Connected)
+    // Time spent disconnected by the sketch doesn't count as failing to connect.
+    if (connection_.state() == ConnectionState::Connected || connection_.held())
     {
         lastConnectedMs_ = clock_.nowMs();
     }
@@ -195,7 +196,7 @@ void ProvisioningPortal::applyRules()
     }
     openedForNoNetwork_ = false;
     if (openAfterFailingMs_ > 0 && connection_.state() != ConnectionState::Connected &&
-        clock_.nowMs() - lastConnectedMs_ >= openAfterFailingMs_)
+        !connection_.held() && clock_.nowMs() - lastConnectedMs_ >= openAfterFailingMs_)
     {
         log_.info("portal", "not connected for %u s; opening",
                   static_cast<unsigned>(openAfterFailingMs_ / 1000));
@@ -547,6 +548,8 @@ void ProvisioningPortal::provisioned(const std::string& ssid)
         log_.error("portal", "the network is saved, but the Settings couldn't be stored");
     }
     candidateSettings_.clear();
+    // The Owner gave the device a network, so a disconnect() from the sketch ends here.
+    connection_.resume();
     events_.raiseProvisioningCompleted(ssid);
     closing_ = true;
     closeAtMs_ = clock_.nowMs() + kCloseDelayMs;

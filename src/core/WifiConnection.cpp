@@ -14,7 +14,7 @@ void WifiConnection::process()
     switch (state_)
     {
     case ConnectionState::Idle:
-        if (networks_.count() > 0)
+        if (!held_ && networks_.count() > 0)
         {
             startAttempt();
         }
@@ -79,14 +79,21 @@ void WifiConnection::process()
             }
             lastFailure_ = reason;
             log_.warn("wifi", "lost the connection to %s (%s)", ssid_.c_str(), toString(reason));
-            scheduleRetry();
-            setState(ConnectionState::Waiting);
+            if (held_)
+            {
+                setState(ConnectionState::Idle);
+            }
+            else
+            {
+                scheduleRetry();
+                setState(ConnectionState::Waiting);
+            }
             events_.raiseDisconnected(reason);
         }
         break;
 
     case ConnectionState::Waiting:
-        if (networks_.count() == 0)
+        if (held_ || networks_.count() == 0)
         {
             setState(ConnectionState::Idle);
         }
@@ -119,6 +126,26 @@ void WifiConnection::forget()
     {
         events_.raiseDisconnected(FailureReason::None);
     }
+}
+
+void WifiConnection::hold()
+{
+    if (!held_)
+    {
+        log_.info("wifi", "disconnecting until reconnect()");
+    }
+    held_ = true;
+    forget();
+}
+
+void WifiConnection::resume()
+{
+    if (held_)
+    {
+        log_.info("wifi", "connecting again");
+    }
+    held_ = false;
+    failuresInARow_ = 0;
 }
 
 bool WifiConnection::setRetryDelays(uint32_t minMs, uint32_t maxMs)
@@ -230,7 +257,8 @@ void WifiConnection::attemptFailed(FailureReason reason)
         trialFailure_ = reason;
         log_.warn("wifi", "could not connect to %s (%s)", ssid_.c_str(), toString(reason));
         retryAtMs_ = clock_.nowMs() + minRetryDelayMs_;
-        setState(networks_.count() > 0 ? ConnectionState::Waiting : ConnectionState::Idle);
+        setState(networks_.count() > 0 && !held_ ? ConnectionState::Waiting
+                                                 : ConnectionState::Idle);
         return;
     }
     scheduleRetry();

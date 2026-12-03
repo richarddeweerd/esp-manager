@@ -90,6 +90,17 @@ public:
     // disconnected with FailureReason::None if the device was connected.
     void forget();
 
+    // Leaves the network like forget() and stays Idle, without retrying, until resume(), for
+    // esp.disconnect(). A running trial fails, as with forget(); the Provisioning Portal may
+    // still start a new one.
+    void hold();
+    // Connects to the Saved Networks again after hold(), from the next process().
+    void resume();
+    bool held() const
+    {
+        return held_;
+    }
+
     // Stops what the connection is doing and makes one attempt at `network`, without a scan and
     // without saving it. trial() tells how it went.
     void tryNetwork(const SavedNetwork& network);
@@ -143,6 +154,7 @@ private:
     Logger& log_;
 
     bool started_ = false;
+    bool held_ = false;
     ConnectionState state_ = ConnectionState::Idle;
     FailureReason lastFailure_ = FailureReason::None;
     std::string ssid_;  // of the current or last attempt

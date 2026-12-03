@@ -51,8 +51,9 @@ public:
     void process();
 
     // Optional: blocks, calling process() itself, until connected or `timeoutMs` has passed.
-    // Returns true if connected. Returns false at once if begin() wasn't called or there's no
-    // Saved Network. Listeners are called as usual while it waits (US01.1.2).
+    // Returns true if connected. Returns false at once if begin() wasn't called, there's no
+    // Saved Network or disconnect() holds the connection. Listeners are called as usual while it
+    // waits (US01.1.2).
     bool waitForConnection(uint32_t timeoutMs);
 
     // How much the library logs; off by default. For example
@@ -80,6 +81,15 @@ public:
     // Why the last connection attempt failed or the connection was lost (None until then), for
     // example to show it to the Owner. espmgr::toString() gives a short English text.
     FailureReason lastFailure() const;
+
+    // Leaves the network and stays Idle, without retrying, until reconnect(), for example to save
+    // power between measurements. onDisconnected(None) follows if the device was connected. The
+    // Saved Networks stay, saving one doesn't connect, and setOpenAfterFailingFor() doesn't count
+    // the time; a network the Owner sets up in the Provisioning Portal ends it. Not stored: after
+    // a restart the device connects as usual.
+    void disconnect();
+    // Connects to the Saved Networks again after disconnect(), from the next process().
+    void reconnect();
 
     // How long to wait before retrying after a failure: `minMs` after the first, doubling after
     // each further failure in a row up to `maxMs`, with some random variation below it. The
