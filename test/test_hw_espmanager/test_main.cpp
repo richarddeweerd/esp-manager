@@ -8,7 +8,9 @@
 // the rig logs in to with Digest over the test network (#17), moving between two Saved Networks
 // while the rig switches its access point from one name to the other and back (#21), and a
 // Network Reset at the end (#19), so the test networks are forgotten afterwards. Network Time
-// syncs from the public NTP servers through the rig's NAT (#43).
+// syncs from the public NTP servers through the rig's NAT (#43). Before the reset, the rig
+// takes the test network away for a while to check the backoff and the reconnect, and the test
+// checks esp.disconnect() and reconnect() (#56).
 //
 // Run it with scripts/run-hw-tests.py, which sends the test network; see test/hw/HostLink.h.
 
@@ -40,6 +42,27 @@ std::vector<std::string> events;
 ConnectedInfo connected;
 std::string portalSsid;
 std::vector<espmgr::TimeSyncInfo> timeSyncs;
+
+// What the connection listeners reported, in order, with millis() when each was called (#56).
+struct Seen
+{
+    enum class Kind
+    {
+        State,
+        Connected,
+        Disconnected,
+        ConnectFailed,
+    };
+    Kind kind;
+    uint32_t ms;
+    // For State: the new state.
+    ConnectionState to;
+    // For Connected and ConnectFailed.
+    std::string ssid;
+    // For Disconnected and ConnectFailed.
+    FailureReason reason;
+};
+std::vector<Seen> seen;
 
 // Must match scripts/run-hw-tests.py. Set with setPassword(), since the rig can't use the
 // Provisioning Portal; a real device never has a password in its firmware.
@@ -371,9 +394,62 @@ bool waitForConnectionTo(const std::string& ssid, uint32_t timeoutMs)
     return false;
 }
 
+const char* kindName(Seen::Kind kind)
+{
+    switch (kind)
+    {
+    case Seen::Kind::State:
+        return "state";
+    case Seen::Kind::Connected:
+        return "connected";
+    case Seen::Kind::Disconnected:
+        return "disconnected";
+    case Seen::Kind::ConnectFailed:
+        return "connect-failed";
+    }
+    return "?";
+}
+
+// Prints what the listeners reported from `from` on.
+void printSeen(size_t from)
+{
+    for (size_t i = from; i < seen.size(); ++i)
+    {
+        const Seen& s = seen[i];
+        Serial.printf("seen %lu ms %s %s %s %s\n", static_cast<unsigned long>(s.ms),
+                      kindName(s.kind), s.kind == Seen::Kind::State ? name(s.to) : "",
+                      s.ssid.c_str(), espmgr::failureCode(s.reason));
+    }
+}
+
+// The index of the first report from `from` on of `kind` (and `ssid`, if not empty), or
+// seen.size().
+size_t findSeen(size_t from, Seen::Kind kind, const std::string& ssid = "")
+{
+    for (size_t i = from; i < seen.size(); ++i)
+    {
+        if (seen[i].kind == kind && (ssid.empty() || seen[i].ssid == ssid))
+        {
+            return i;
+        }
+    }
+    return seen.size();
+}
+
+size_t countSeen(size_t from, Seen::Kind kind)
+{
+    size_t n = 0;
+    for (size_t i = from; i < seen.size(); ++i)
+    {
+        n += seen[i].kind == kind ? 1 : 0;
+    }
+    return n;
+}
+
 void test_moves_between_two_saved_networks()
 {
     HOSTLINK_REQUIRE_SECOND_NETWORK();
+    const size_t mark = seen.size();
     TEST_ASSERT_TRUE(esp.setRetryDelays(1000, 4000));
     TEST_ASSERT_TRUE(esp.networks().save(hostlink::testSsidB, hostlink::testPassword));
     TEST_ASSERT_EQUAL(2, esp.networks().count());
@@ -394,6 +470,20 @@ void test_moves_between_two_saved_networks()
     TEST_ASSERT_TRUE(esp.networks().remove(hostlink::testSsidB));
     TEST_ASSERT_TRUE(esp.setRetryDelays(espmgr::WifiConnection::kDefaultMinRetryDelayMs,
                                         espmgr::WifiConnection::kDefaultMaxRetryDelayMs));
+
+    // The listeners heard it in this order: the first network lost, the second joined, the first
+    // joined again.
+    printSeen(mark);
+    const size_t lost = findSeen(mark, Seen::Kind::Disconnected);
+    TEST_ASSERT_TRUE_MESSAGE(lost < seen.size(), "no onDisconnected");
+    TEST_ASSERT_TRUE_MESSAGE(seen[lost].reason != FailureReason::None,
+                             "onDisconnected without a reason");
+    const size_t joinedB = findSeen(lost, Seen::Kind::Connected, hostlink::testSsidB);
+    TEST_ASSERT_TRUE_MESSAGE(joinedB < seen.size(), "no onConnected for the second network");
+    TEST_ASSERT_TRUE_MESSAGE(findSeen(joinedB, Seen::Kind::Connected, hostlink::testSsid) <
+                                 seen.size(),
+                             "no onConnected for the first network after the second");
+    TEST_ASSERT_EQUAL(Seen::Kind::Connected, seen.back().kind);
 }
 
 // The Connection History after the real connects and the switch above (F10.3).
@@ -442,6 +532,149 @@ void test_connection_history_records_the_moves()
     TEST_ASSERT_TRUE(entries.back().uptimeMs <= millis());
 }
 
+// Keeps calling process() for `ms`.
+void processFor(uint32_t ms)
+{
+    const uint32_t start = millis();
+    while (millis() - start < ms)
+    {
+        esp.process();
+        delay(10);
+    }
+}
+
+// The test network goes away for a while: the rig switches its access point to the second name,
+// which isn't saved here. The device loses the connection, goes Waiting and retries with growing
+// delays (1 s, 2 s, 4 s with setRetryDelays(1000, 4000)), never joins the unsaved network, and
+// connects again once the test network is back (US01.2.1-3, #56). The listeners and the
+// Connection History report the same.
+void test_lost_network_backs_off_and_reconnects()
+{
+    HOSTLINK_REQUIRE_SECOND_NETWORK();
+    TEST_ASSERT_EQUAL_UINT32(1, esp.networks().count());
+    TEST_ASSERT_EQUAL_STRING("Connected", name(esp.state()));
+    TEST_ASSERT_TRUE(esp.setRetryDelays(1000, 4000));
+    const size_t mark = seen.size();
+
+    const auto idle = [] { esp.process(); };
+    const std::string off = hostlink::ask("ESPMGR-HW SWITCH b", "SWITCH DONE ", 30000, idle);
+    // Three failed attempts give the three delays to check.
+    const uint32_t start = millis();
+    while (off == "ok" && countSeen(mark, Seen::Kind::ConnectFailed) < 3 &&
+           millis() - start < 90000)
+    {
+        esp.process();
+        delay(10);
+    }
+    const size_t failures = countSeen(mark, Seen::Kind::ConnectFailed);
+    const bool joinedWhileOff = findSeen(mark, Seen::Kind::Connected) < seen.size();
+    const size_t backMark = seen.size();
+    // Back to the first name before any check can end the test, so the next tests have it.
+    const std::string on = hostlink::ask("ESPMGR-HW SWITCH a", "SWITCH DONE ", 30000, idle);
+    const bool back = on == "ok" && waitForConnectionTo(hostlink::testSsid, 60000);
+    TEST_ASSERT_TRUE(esp.setRetryDelays(espmgr::WifiConnection::kDefaultMinRetryDelayMs,
+                                        espmgr::WifiConnection::kDefaultMaxRetryDelayMs));
+    printSeen(mark);
+
+    TEST_ASSERT_EQUAL_STRING_MESSAGE("ok", off.c_str(), "the host didn't switch to b");
+    TEST_ASSERT_EQUAL_STRING_MESSAGE("ok", on.c_str(), "the host didn't switch back to a");
+    TEST_ASSERT_TRUE_MESSAGE(back, "didn't reconnect within 60 s of the network coming back");
+    TEST_ASSERT_FALSE_MESSAGE(joinedWhileOff, "connected while the test network was off");
+    TEST_ASSERT_TRUE_MESSAGE(failures >= 3, "fewer than 3 failed attempts in 90 s");
+
+    // Lost first, with a reason, then each failure for the test network with a reason.
+    const size_t lost = findSeen(mark, Seen::Kind::Disconnected);
+    TEST_ASSERT_TRUE_MESSAGE(lost < seen.size(), "no onDisconnected");
+    TEST_ASSERT_TRUE(seen[lost].reason != FailureReason::None);
+    TEST_ASSERT_TRUE(lost < findSeen(mark, Seen::Kind::ConnectFailed));
+    for (size_t i = mark; i < seen.size(); ++i)
+    {
+        if (seen[i].kind == Seen::Kind::ConnectFailed)
+        {
+            TEST_ASSERT_EQUAL_STRING(hostlink::testSsid.c_str(), seen[i].ssid.c_str());
+            TEST_ASSERT_TRUE(seen[i].reason != FailureReason::None);
+        }
+    }
+    TEST_ASSERT_TRUE(findSeen(backMark, Seen::Kind::Connected, hostlink::testSsid) < seen.size());
+    TEST_ASSERT_EQUAL_STRING("Connected", name(esp.state()));
+    TEST_ASSERT_TRUE(esp.lastFailure() != FailureReason::None);
+
+    // Each wait, from Waiting to Connecting, is 75-100 % of its base delay. The listeners run at
+    // the end of the process() call that changed the state, so allow a little either way.
+    const uint32_t bases[] = {1000, 2000, 4000};
+    size_t checked = 0;
+    uint32_t waitingSince = 0;
+    for (size_t i = mark; i < backMark && checked < 3; ++i)
+    {
+        if (seen[i].kind != Seen::Kind::State)
+        {
+            continue;
+        }
+        if (seen[i].to == ConnectionState::Waiting)
+        {
+            waitingSince = seen[i].ms;
+        }
+        else if (seen[i].to == ConnectionState::Connecting && waitingSince != 0)
+        {
+            const uint32_t waited = seen[i].ms - waitingSince;
+            const uint32_t base = bases[checked];
+            Serial.printf("wait %u: %lu ms (base %lu)\n", static_cast<unsigned>(checked + 1),
+                          static_cast<unsigned long>(waited), static_cast<unsigned long>(base));
+            TEST_ASSERT_GREATER_OR_EQUAL_UINT32(base * 3 / 4 - 50, waited);
+            TEST_ASSERT_LESS_OR_EQUAL_UINT32(base + 250, waited);
+            ++checked;
+            waitingSince = 0;
+        }
+    }
+    TEST_ASSERT_EQUAL_MESSAGE(3, checked, "fewer than 3 waits before the network came back");
+
+    // The Connection History ends with the same story: lost, the failed attempts, connected.
+    using Kind = espmgr::ConnectionEvent::Kind;
+    const std::vector<espmgr::ConnectionEvent> entries = esp.connectionHistory().entries();
+    TEST_ASSERT_TRUE(entries.size() >= failures + 2);
+    size_t i = entries.size() - 1;
+    TEST_ASSERT_EQUAL(Kind::Connected, entries[i].kind);
+    TEST_ASSERT_EQUAL_STRING(hostlink::testSsid.c_str(), entries[i].ssid.c_str());
+    size_t failedInHistory = 0;
+    while (i > 0 && entries[i - 1].kind == Kind::ConnectFailed)
+    {
+        --i;
+        ++failedInHistory;
+        TEST_ASSERT_EQUAL_STRING(hostlink::testSsid.c_str(), entries[i].ssid.c_str());
+        TEST_ASSERT_TRUE(entries[i].reason != FailureReason::None);
+    }
+    TEST_ASSERT_EQUAL_UINT32(countSeen(mark, Seen::Kind::ConnectFailed), failedInHistory);
+    TEST_ASSERT_TRUE(i > 0);
+    TEST_ASSERT_EQUAL(Kind::Disconnected, entries[i - 1].kind);
+    TEST_ASSERT_EQUAL_STRING(hostlink::testSsid.c_str(), entries[i - 1].ssid.c_str());
+    TEST_ASSERT_TRUE(entries[i - 1].reason != FailureReason::None);
+}
+
+// esp.disconnect() leaves the network and stays Idle, without retrying, until esp.reconnect().
+void test_disconnect_stays_off_until_reconnect()
+{
+    HOSTLINK_REQUIRE_NETWORK();
+    TEST_ASSERT_EQUAL_STRING("Connected", name(esp.state()));
+    const size_t mark = seen.size();
+
+    esp.disconnect();
+    processFor(10000);
+    printSeen(mark);
+    TEST_ASSERT_EQUAL_STRING("Idle", name(esp.state()));
+    TEST_ASSERT_NOT_EQUAL(WL_CONNECTED, WiFi.status());
+    TEST_ASSERT_EQUAL_UINT32(1, countSeen(mark, Seen::Kind::Disconnected));
+    TEST_ASSERT_TRUE(seen[findSeen(mark, Seen::Kind::Disconnected)].reason == FailureReason::None);
+    TEST_ASSERT_EQUAL_UINT32(0, countSeen(mark, Seen::Kind::ConnectFailed));
+    TEST_ASSERT_EQUAL_UINT32(1, countSeen(mark, Seen::Kind::State));
+    const uint32_t start = millis();
+    TEST_ASSERT_FALSE(esp.waitForConnection(5000));
+    TEST_ASSERT_LESS_THAN_UINT32(100, millis() - start);
+
+    esp.reconnect();
+    TEST_ASSERT_TRUE_MESSAGE(waitForConnectionTo(hostlink::testSsid, 30000),
+                             "not reconnected within 30 s of reconnect()");
+}
+
 void test_network_reset_leaves_and_opens_the_portal()
 {
     HOSTLINK_REQUIRE_NETWORK();
@@ -472,14 +705,33 @@ void setup()
     // Room for every event of this run, so Started is still first at the end.
     esp.connectionHistory().setCapacity(espmgr::ConnectionHistory::kMaxCapacity);
     esp.setLogLevel(LogLevel::Info);
-    esp.onConnectionStateChanged([](ConnectionState from, ConnectionState to)
-                                 { events.push_back(std::string(name(from)) + ">" + name(to)); });
-    esp.onConnected([](const ConnectedInfo& info) { connected = info; });
+    esp.onConnectionStateChanged(
+        [](ConnectionState from, ConnectionState to)
+        {
+            events.push_back(std::string(name(from)) + ">" + name(to));
+            seen.push_back({Seen::Kind::State, millis(), to, "", FailureReason::None});
+        });
+    esp.onConnected(
+        [](const ConnectedInfo& info)
+        {
+            connected = info;
+            seen.push_back({Seen::Kind::Connected, millis(), ConnectionState::Connected, info.ssid,
+                            FailureReason::None});
+        });
+    esp.onDisconnected(
+        [](FailureReason reason)
+        {
+            seen.push_back({Seen::Kind::Disconnected, millis(), ConnectionState::Idle, "", reason});
+        });
     esp.onPortalStarted([](const std::string& ssid) { portalSsid = ssid; });
     esp.onTimeSynced([](const espmgr::TimeSyncInfo& info) { timeSyncs.push_back(info); });
     esp.onConnectFailed(
-        [](const std::string&, FailureReason reason)
-        { Serial.printf("connect failed, reason %d\n", static_cast<int>(reason)); });
+        [](const std::string& ssid, FailureReason reason)
+        {
+            Serial.printf("connect failed, reason %d\n", static_cast<int>(reason));
+            seen.push_back(
+                {Seen::Kind::ConnectFailed, millis(), ConnectionState::Waiting, ssid, reason});
+        });
 
     UNITY_BEGIN();
     RUN_TEST(test_saved_network_is_stored);
@@ -499,6 +751,8 @@ void setup()
     RUN_TEST(test_static_address_from_the_management_interface);
     RUN_TEST(test_moves_between_two_saved_networks);
     RUN_TEST(test_connection_history_records_the_moves);
+    RUN_TEST(test_lost_network_backs_off_and_reconnects);
+    RUN_TEST(test_disconnect_stays_off_until_reconnect);
     RUN_TEST(test_network_reset_leaves_and_opens_the_portal);
     hostlink::printWifiEvents();
     UNITY_END();
@@ -506,7 +760,7 @@ void setup()
 
     // Leave the test network properly before the next test is flashed. A board that is just
     // reset stays listed at the Pi's access point, which then refuses its next attempts for a
-    // while. EspManager has no disconnect() yet, so go to the Wi-Fi library directly.
+    // while. The Network Reset has left already; this makes sure, whatever test failed.
     WiFi.disconnect();
     delay(500);
 }
