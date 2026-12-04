@@ -75,14 +75,16 @@ public:
         return entries_.size();
     }
 
-    // Used by EspManager.
+private:
+    friend class EspManager;
+
+    // Driven by EspManager.
     void begin();
     void recordConnected(const std::string& ssid, int8_t rssi, uint8_t channel);
     void recordConnectFailed(const std::string& ssid, FailureReason reason);
     // For the network the last recordConnected() named.
     void recordDisconnected(FailureReason reason);
 
-private:
     void record(ConnectionEvent event);
 
     const Clock& clock_;

@@ -3,6 +3,7 @@
 
 #include <EspManager.h>
 #include <FakePlatform.h>
+#include <SettingsTestAccess.h>
 #include <unity.h>
 
 #include <string>
@@ -496,7 +497,8 @@ void test_apply_stores_all_of_them_and_reports_each_change()
     CheckboxSetting& ha = d.settings().addCheckbox("ha", "Discovery");
     d.esp.begin();
 
-    const auto problems = d.settings().apply({{"host", "broker"}, {"port", "1883"}, {"ha", "1"}});
+    const auto problems = espmgr::SettingsTestAccess::apply(
+        d.settings(), {{"host", "broker"}, {"port", "1883"}, {"ha", "1"}});
 
     TEST_ASSERT_TRUE(problems.empty());
     TEST_ASSERT_EQUAL_STRING("broker", host.value().c_str());
@@ -513,8 +515,8 @@ void test_one_bad_value_stores_nothing_and_reports_every_problem()
     NumberSetting& port = d.settings().addNumber("port", "Port", 1883).range(1, 65535);
     d.esp.begin();
 
-    const auto problems =
-        d.settings().apply({{"host", "broker"}, {"port", "0"}, {"ha", "1"}, {"zone", "eu"}});
+    const auto problems = espmgr::SettingsTestAccess::apply(
+        d.settings(), {{"host", "broker"}, {"port", "0"}, {"ha", "1"}, {"zone", "eu"}});
 
     TEST_ASSERT_EQUAL_UINT(3, problems.size());
     TEST_ASSERT_EQUAL_STRING("port", problems[0].key.c_str());
@@ -534,8 +536,9 @@ void test_check_changes_nothing()
     d.settings().addNumber("port", "Port").range(1, 9);
     d.esp.begin();
 
-    TEST_ASSERT_TRUE(d.settings().check({{"host", "broker"}}).empty());
-    TEST_ASSERT_EQUAL_UINT(1, d.settings().check({{"port", "10"}}).size());
+    TEST_ASSERT_TRUE(espmgr::SettingsTestAccess::check(d.settings(), {{"host", "broker"}}).empty());
+    TEST_ASSERT_EQUAL_UINT(
+        1, espmgr::SettingsTestAccess::check(d.settings(), {{"port", "10"}}).size());
     TEST_ASSERT_TRUE(host.value().empty());
     TEST_ASSERT_EQUAL_STRING("", d.changed().c_str());
 }
@@ -551,7 +554,8 @@ void test_a_store_failing_halfway_puts_the_earlier_values_back()
     d.changed();
     fakes.storage.failingKey = "port";
 
-    const auto problems = d.settings().apply({{"host", "new"}, {"port", "2"}});
+    const auto problems =
+        espmgr::SettingsTestAccess::apply(d.settings(), {{"host", "new"}, {"port", "2"}});
 
     TEST_ASSERT_EQUAL_UINT(1, problems.size());
     TEST_ASSERT_EQUAL(Problem::NotStored, problems[0].check.problem);
@@ -567,7 +571,7 @@ void test_apply_before_begin_is_refused()
     Device d(fakes);
     TextSetting& host = d.settings().addText("host", "Server");
 
-    const auto problems = d.settings().apply({{"host", "x"}});
+    const auto problems = espmgr::SettingsTestAccess::apply(d.settings(), {{"host", "x"}});
 
     TEST_ASSERT_EQUAL_UINT(1, problems.size());
     TEST_ASSERT_EQUAL(Problem::NotStored, problems[0].check.problem);
@@ -652,7 +656,8 @@ void test_a_password_is_never_shown_or_logged()
 
     TEST_ASSERT_TRUE(password.set("hunter22"));
     d.esp.process();
-    TEST_ASSERT_TRUE(d.settings().apply({{"secret", "hunter33"}}).empty());
+    TEST_ASSERT_TRUE(
+        espmgr::SettingsTestAccess::apply(d.settings(), {{"secret", "hunter33"}}).empty());
     d.esp.process();
 
     TEST_ASSERT_FALSE(password.isEmpty());
@@ -668,7 +673,8 @@ void test_a_refused_value_is_not_logged()
     Device d(fakes);
     d.settings().addPassword("secret", "Password").maxLength(4);
     d.esp.begin();
-    TEST_ASSERT_FALSE(d.settings().apply({{"secret", "hunter22"}}).empty());
+    TEST_ASSERT_FALSE(
+        espmgr::SettingsTestAccess::apply(d.settings(), {{"secret", "hunter22"}}).empty());
     TEST_ASSERT_FALSE(fakes.log.contains("hunter"));
 }
 

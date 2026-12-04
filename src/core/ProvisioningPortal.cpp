@@ -62,29 +62,34 @@ bool ProvisioningPortal::setPassword(const std::string& password)
     return true;
 }
 
-void ProvisioningPortal::setTimeout(uint32_t ms)
+ProvisioningPortal& ProvisioningPortal::setTimeout(uint32_t ms)
 {
     timeoutMs_ = ms;
+    return *this;
 }
 
-void ProvisioningPortal::setRestartOnTimeout(bool restart)
+ProvisioningPortal& ProvisioningPortal::setRestartOnTimeout(bool restart)
 {
     restartOnTimeout_ = restart;
+    return *this;
 }
 
-void ProvisioningPortal::setOpenAfterFailingFor(uint32_t ms)
+ProvisioningPortal& ProvisioningPortal::setOpenAfterFailingFor(uint32_t ms)
 {
     openAfterFailingMs_ = ms;
+    return *this;
 }
 
-void ProvisioningPortal::setCaptivePortal(bool enabled)
+ProvisioningPortal& ProvisioningPortal::setCaptivePortal(bool enabled)
 {
     captivePortal_ = enabled;
+    return *this;
 }
 
-void ProvisioningPortal::setMinSignal(int8_t dbm)
+ProvisioningPortal& ProvisioningPortal::setMinSignal(int8_t dbm)
 {
     minSignalDbm_ = dbm;
+    return *this;
 }
 
 void ProvisioningPortal::begin()
@@ -119,7 +124,8 @@ void ProvisioningPortal::process()
     {
         return;
     }
-    if (connection_.state() == ConnectionState::Connected)
+    // Time spent disconnected by the sketch doesn't count as failing to connect.
+    if (connection_.state() == ConnectionState::Connected || connection_.held())
     {
         lastConnectedMs_ = clock_.nowMs();
     }
@@ -195,7 +201,7 @@ void ProvisioningPortal::applyRules()
     }
     openedForNoNetwork_ = false;
     if (openAfterFailingMs_ > 0 && connection_.state() != ConnectionState::Connected &&
-        clock_.nowMs() - lastConnectedMs_ >= openAfterFailingMs_)
+        !connection_.held() && clock_.nowMs() - lastConnectedMs_ >= openAfterFailingMs_)
     {
         log_.info("portal", "not connected for %u s; opening",
                   static_cast<unsigned>(openAfterFailingMs_ / 1000));
@@ -547,6 +553,8 @@ void ProvisioningPortal::provisioned(const std::string& ssid)
         log_.error("portal", "the network is saved, but the Settings couldn't be stored");
     }
     candidateSettings_.clear();
+    // The Owner gave the device a network, so a disconnect() from the sketch ends here.
+    connection_.resume();
     events_.raiseProvisioningCompleted(ssid);
     closing_ = true;
     closeAtMs_ = clock_.nowMs() + kCloseDelayMs;

@@ -81,6 +81,8 @@ public:
     ProvisioningPortal& operator=(const ProvisioningPortal&) = delete;
 
     // --- Settings, for the Developer ---
+    //
+    // The setters without a check return *this, so calls can be chained.
 
     // The access point's network name; the device name (such as "esp-abcdef") by default.
     // It must be 1 to 32 bytes, or empty for the default; returns false, changing nothing,
@@ -95,34 +97,45 @@ public:
 
     // Closes the portal after this long without a request from the Owner; 0 keeps it open.
     // 10 minutes by default.
-    void setTimeout(uint32_t ms);
+    ProvisioningPortal& setTimeout(uint32_t ms);
 
     // What a timeout does while there's no Saved Network: open the portal again (the default),
     // or leave it closed until startPortal() is called.
-    void setRestartOnTimeout(bool restart);
+    ProvisioningPortal& setRestartOnTimeout(bool restart);
 
     // Opens the portal when the device has had Saved Networks but no connection for this long,
     // and closes it again once connected. 0 (the default) never does.
-    void setOpenAfterFailingFor(uint32_t ms);
+    ProvisioningPortal& setOpenAfterFailingFor(uint32_t ms);
 
     // Turns the captive portal off (it's on by default): no DNS server and no redirects, so the
     // Owner opens http://192.168.4.1/ by hand. Takes effect the next time the portal opens.
-    void setCaptivePortal(bool enabled);
+    ProvisioningPortal& setCaptivePortal(bool enabled);
 
     // Networks weaker than this (in dBm) are left out of the list; -90 by default. Applies to
     // esp.scanResults() too.
-    void setMinSignal(int8_t dbm);
+    ProvisioningPortal& setMinSignal(int8_t dbm);
     int8_t minSignal() const
     {
         return minSignalDbm_;
     }
 
-    // --- Driven by EspManager ---
-
+    // Off or Active, like esp.portalState().
     PortalState state() const
     {
         return state_;
     }
+
+    // The channel for the access point: that of the strongest Saved Network in `scan`,
+    // otherwise of the strongest network in it, otherwise kDefaultChannel.
+    static uint8_t chooseChannel(const std::vector<SavedNetwork>& networks,
+                                 const std::vector<ScanResult>& scan);
+
+    static bool isValidPassword(const std::string& password);
+
+private:
+    friend class EspManager;
+
+    // --- Driven by EspManager ---
 
     // Lets process() open the portal by itself from now on.
     void begin();
@@ -136,14 +149,6 @@ public:
 
     void process();
 
-    // The channel for the access point: that of the strongest Saved Network in `scan`,
-    // otherwise of the strongest network in it, otherwise kDefaultChannel.
-    static uint8_t chooseChannel(const std::vector<SavedNetwork>& networks,
-                                 const std::vector<ScanResult>& scan);
-
-    static bool isValidPassword(const std::string& password);
-
-private:
     // Where the Owner's network stands, for GET /api/result.
     enum class Result
     {

@@ -68,33 +68,38 @@ public:
         return logo_ != nullptr;
     }
 
-    // Auto (the default) follows the phone's light or dark setting.
-    void setTheme(Theme theme)
+    // Auto (the default) follows the phone's light or dark setting. Returns *this, so calls can
+    // be chained.
+    Branding& setTheme(Theme theme)
     {
         theme_ = theme;
+        return *this;
     }
     Theme theme() const
     {
         return theme_;
     }
 
-    // CSS loaded after the pages' own style. The string isn't copied, so it must stay valid, as a
-    // string literal does; nullptr removes it. Restyle the pages through their custom properties
+    // CSS loaded after the pages' own style. Like setTheme(), it returns *this. The string isn't
+    // copied, so it must stay valid, as a string literal does; nullptr removes it. Restyle the
+    // pages through their custom properties
     // (--accent, --bg, --surface, --text, --radius, --font, ...); `[data-theme="dark"]` selects
     // the dark theme, whether the phone or setTheme() chose it.
-    void setCss(const char* css)
+    Branding& setCss(const char* css)
     {
         css_ = css;
+        return *this;
     }
     const char* css() const
     {
         return css_;
     }
 
-    // Used by the Provisioning Portal and the Management Interface.
-    void registerRoutes(WebRoutes::Site site, Authorize authorize);
-
 private:
+    friend class ProvisioningPortal;
+    friend class ManagementInterface;
+
+    void registerRoutes(WebRoutes::Site site, Authorize authorize);
     void sendUi();
     void sendCss();
     void sendLogo();

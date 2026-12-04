@@ -134,6 +134,14 @@ public:
     // one. Wi-Fi doesn't depend on this; call esp.startPortal() if your firmware does.
     bool complete() const;
 
+private:
+    friend class Setting;
+    friend class SettingsSection;
+    friend class EspManager;
+    friend class SettingsApi;
+    friend class ProvisioningPortal;
+    friend struct SettingsTestAccess;
+
     // Checks values as the web pages send them (key, text), without changing anything. Empty if
     // all are fine. A Setting that isn't mentioned isn't checked.
     std::vector<FieldProblem> check(const std::vector<std::pair<std::string, std::string>>& fields);
@@ -148,17 +156,14 @@ public:
     std::vector<FieldProblem> apply(const std::vector<std::pair<std::string, std::string>>& fields);
 
     // Settings Reset: every Setting back to its default, reporting the ones that changed. Returns
-    // false, changing nothing, if the stored values couldn't be erased.
+    // false, changing nothing, if the stored values couldn't be erased. esp.settingsReset() calls
+    // it.
     bool reset();
 
     // Reads the stored values and allows changes. Called by esp.begin().
     void begin();
     // Reads the stored values again, without reporting anything. Called after a Factory Reset.
     void load();
-
-private:
-    friend class Setting;
-    friend class SettingsSection;
 
     template <typename T, typename... Args>
     T& declare(SettingsSection& section, const std::string& key, const std::string& label,

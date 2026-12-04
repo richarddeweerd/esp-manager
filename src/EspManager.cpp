@@ -100,7 +100,7 @@ bool EspManager::waitForConnection(uint32_t timeoutMs)
         {
             return true;
         }
-        if (!connection_.started() || networks_.count() == 0 ||
+        if (!connection_.started() || networks_.count() == 0 || connection_.held() ||
             platform_.clock.nowMs() - start >= timeoutMs)
         {
             return false;
@@ -178,6 +178,16 @@ ConnectionState EspManager::state() const
 FailureReason EspManager::lastFailure() const
 {
     return connection_.lastFailure();
+}
+
+void EspManager::disconnect()
+{
+    connection_.hold();
+}
+
+void EspManager::reconnect()
+{
+    connection_.resume();
 }
 
 bool EspManager::setRetryDelays(uint32_t minMs, uint32_t maxMs)
