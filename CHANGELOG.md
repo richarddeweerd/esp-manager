@@ -1,8 +1,16 @@
 # Changelog
 
-All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [semantic versioning](https://semver.org/). The API may change at any time during `0.x`.
+All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [semantic versioning](https://semver.org/). The API could change at any time during `0.x`; from `1.0.0` on, only a major release breaks sketches (see *Versioning* in the README for what the public API covers).
 
 ## [Unreleased]
+
+## [1.0.0] - 2026-12-09
+
+The first stable release: the public API described in the README's *Versioning* now follows semantic versioning. The library is also in the Arduino Library Manager, as EspManager32. The only code change since 0.11.0 is the fix below, found on a real device.
+
+### Added
+
+- The Arduino Library Manager lists the library as EspManager32 (`name=` in `library.properties`), because an unrelated ESP8266 library already uses the name ESPManager there. The header, the class and the PlatformIO name `richarddeweerd/EspManager` stay as they were (#61).
 
 ### Fixed
 
@@ -175,7 +183,8 @@ The first release: connecting, setup from a phone and an optional management pag
 - Examples: `Basic`, and `Button`, which opens the Provisioning Portal on a short press of the BOOT button and starts a Network Reset or Factory Reset when it's held (#20).
 - Hardware interfaces (`WifiDriver`, `Storage`, `Clock`, `HttpServer`, `LogSink`, `System`) with ESP32 implementations, fakes and host unit tests, plus on-device tests and the scripts to build and run them (#3, #28).
 
-[Unreleased]: https://github.com/richarddeweerd/esp-manager/compare/v0.11.0...HEAD
+[Unreleased]: https://github.com/richarddeweerd/esp-manager/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/richarddeweerd/esp-manager/compare/v0.11.0...v1.0.0
 [0.11.0]: https://github.com/richarddeweerd/esp-manager/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/richarddeweerd/esp-manager/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/richarddeweerd/esp-manager/compare/v0.8.0...v0.9.0

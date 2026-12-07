@@ -73,18 +73,18 @@ platform = https://github.com/pioarduino/platform-espressif32/releases/download/
 framework = arduino
 board = esp32dev
 monitor_speed = 115200
-lib_deps = richarddeweerd/EspManager@^0.11.0
+lib_deps = richarddeweerd/EspManager@^1.0.0
 ```
 
 Keep the `richarddeweerd/` part: the Registry also has two older ESP8266 libraries called ESPManager and espManager, which are something else.
 
-With the Arduino IDE: install the "esp32" boards package by Espressif, version 3.x, from the Boards Manager. Then download the repository as a ZIP from GitHub and add it with *Sketch → Include Library → Add .ZIP Library…*. Every example is compiled with `arduino-cli` and Arduino-ESP32 3.3.12 on each change, as well as with PlatformIO; the on-device tests run PlatformIO builds.
+With the Arduino IDE: install the "esp32" boards package by Espressif, version 3.x, from the Boards Manager. Then search the Library Manager for **EspManager32** and install it (with `arduino-cli`: `arduino-cli lib install EspManager32`). Every example is compiled with `arduino-cli` and Arduino-ESP32 3.3.12 on each change, as well as with PlatformIO; the on-device tests run PlatformIO builds.
 
-The library isn't in the Arduino Library Manager yet.
+In the Arduino Library Manager the library is called EspManager32, because an unrelated ESP8266 library already has the name ESPManager there. It's the same library: sketches still include `EspManager.h` and use the `EspManager` class.
 
 ### 2. Build and flash
 
-Put the sketch above in `src/main.cpp` (or open *File → Examples → EspManager → Basic* in the Arduino IDE) and upload it:
+Put the sketch above in `src/main.cpp` (or open *File → Examples → EspManager32 → Basic* in the Arduino IDE) and upload it:
 
 ```bash
 pio run -t upload
