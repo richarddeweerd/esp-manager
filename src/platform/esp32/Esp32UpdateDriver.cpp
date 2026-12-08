@@ -307,8 +307,12 @@ bool Esp32UpdateDriver::start(Job job, size_t limit)
     bytes_.store(0);
     abort_.store(false);
     state_.store(JobState::Running);
-    if (xTaskCreate(runTask, "espmgr-ota", kTaskStack, this, tskIDLE_PRIORITY + 1, nullptr) !=
-        pdPASS)
+    // The read buffer comes first: allocated once TLS holds its buffers, it is the allocation most
+    // likely to fail, after seconds of handshake (#62). Asked for here, a lack of memory fails at
+    // once, before anything is opened.
+    chunk_.reset(new (std::nothrow) char[kChunk]);
+    if (!chunk_ || xTaskCreate(runTask, "espmgr-ota", kTaskStack, this, tskIDLE_PRIORITY + 1,
+                               nullptr) != pdPASS)
     {
         if (listener_ >= 0)
         {
@@ -328,6 +332,8 @@ void Esp32UpdateDriver::runTask(void* self)
 
 void Esp32UpdateDriver::finish(JobState state, UpdateErrorCode error)
 {
+    // Before Done or Failed is published: once it is, the core may start the next job.
+    chunk_.reset();
     error_.store(error);
     // Last, so the core sees the body, hash and error once it reads Done or Failed.
     state_.store(state);
@@ -432,8 +438,8 @@ void Esp32UpdateDriver::runHttp()
         }
     }
 
-    std::unique_ptr<char[]> buffer(new (std::nothrow) char[kChunk]);
-    UpdateErrorCode error = buffer ? UpdateErrorCode::None : UpdateErrorCode::LowMemory;
+    char* const buffer = chunk_.get();
+    UpdateErrorCode error = UpdateErrorCode::None;
     size_t total = 0;
     while (error == UpdateErrorCode::None)
     {
@@ -442,7 +448,7 @@ void Esp32UpdateDriver::runHttp()
             error = UpdateErrorCode::DownloadFailed;
             break;
         }
-        const int read = esp_http_client_read(client, buffer.get(), kChunk);
+        const int read = esp_http_client_read(client, buffer, kChunk);
         if (read < 0)
         {
             error = UpdateErrorCode::DownloadFailed;
@@ -464,7 +470,7 @@ void Esp32UpdateDriver::runHttp()
         }
         if (download)
         {
-            error = writer.write(buffer.get(), static_cast<size_t>(read));
+            error = writer.write(buffer, static_cast<size_t>(read));
             if (error != UpdateErrorCode::None)
             {
                 break;
@@ -472,7 +478,7 @@ void Esp32UpdateDriver::runHttp()
         }
         else
         {
-            body_.append(buffer.get(), static_cast<size_t>(read));
+            body_.append(buffer, static_cast<size_t>(read));
         }
         bytes_.store(total);
     }
@@ -533,19 +539,15 @@ void Esp32UpdateDriver::runReceive()
 
 Esp32UpdateDriver::Served Esp32UpdateDriver::serve(int connection, UpdateErrorCode& error)
 {
-    std::unique_ptr<char[]> buffer(new (std::nothrow) char[kChunk]);
-    if (!buffer)
-    {
-        return Served::Ignored;
-    }
+    char* const buffer = chunk_.get();
     // Waits for data, looking at abort() now and then; false on silence, a closed connection or
     // abort().
-    const auto receiveSome = [this, connection, &buffer](size_t most, int& got)
+    const auto receiveSome = [this, connection, buffer](size_t most, int& got)
     {
         int64_t quietSince = nowMs();
         while (!abort_.load())
         {
-            got = recv(connection, buffer.get(), most, 0);
+            got = recv(connection, buffer, most, 0);
             if (got > 0)
             {
                 return true;
@@ -572,7 +574,7 @@ Esp32UpdateDriver::Served Esp32UpdateDriver::serve(int connection, UpdateErrorCo
         {
             return Served::Ignored;
         }
-        text.append(buffer.get(), static_cast<size_t>(got));
+        text.append(buffer, static_cast<size_t>(got));
         headEnd = text.find("\r\n\r\n");
     }
     RequestHead head;
@@ -638,7 +640,7 @@ Esp32UpdateDriver::Served Esp32UpdateDriver::serve(int connection, UpdateErrorCo
             error = UpdateErrorCode::DownloadFailed;
             break;
         }
-        error = writer.write(buffer.get(), static_cast<size_t>(got));
+        error = writer.write(buffer, static_cast<size_t>(got));
         total += static_cast<size_t>(got);
         bytes_.store(total);
     }
