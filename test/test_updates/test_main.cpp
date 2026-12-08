@@ -260,6 +260,32 @@ void test_the_same_or_an_older_version_is_no_update()
     TEST_ASSERT_TRUE(d.fakes.log.contains("up to date"));
 }
 
+void test_a_check_short_of_memory_reports_low_memory_and_logs_the_heap()
+{
+    Device d;
+    d.connect();
+    TEST_ASSERT_TRUE(d.updates().check());
+    d.esp.process();
+    d.fakes.updates.failToOpen(UpdateErrorCode::LowMemory, 2620, 1812);
+    d.esp.process();
+    TEST_ASSERT_EQUAL(1, d.failures.size());
+    TEST_ASSERT_EQUAL(UpdateErrorCode::LowMemory, d.failures[0].code);
+    TEST_ASSERT_TRUE(d.fakes.log.contains("update failed: low-memory"));
+    TEST_ASSERT_TRUE(d.fakes.log.contains(
+        "memory when the connection failed: 2620 bytes free, largest block 1812"));
+}
+
+void test_a_failure_without_measurements_logs_no_memory_line()
+{
+    Device d;
+    d.connect();
+    TEST_ASSERT_TRUE(d.updates().check());
+    d.esp.process();
+    d.fakes.updates.fail(UpdateErrorCode::ServerUnreachable);
+    d.esp.process();
+    TEST_ASSERT_FALSE(d.fakes.log.contains("memory when the connection failed"));
+}
+
 void test_a_failed_check_raises_the_error_and_keeps_what_was_available()
 {
     Device d;
@@ -995,6 +1021,8 @@ int main()
     RUN_TEST(test_a_newer_version_is_available_and_announced_once);
     RUN_TEST(test_the_same_or_an_older_version_is_no_update);
     RUN_TEST(test_a_failed_check_raises_the_error_and_keeps_what_was_available);
+    RUN_TEST(test_a_check_short_of_memory_reports_low_memory_and_logs_the_heap);
+    RUN_TEST(test_a_failure_without_measurements_logs_no_memory_line);
     RUN_TEST(test_invalid_manifests_and_versions_are_errors);
     RUN_TEST(test_a_device_below_the_minimum_version_is_too_old);
     RUN_TEST(test_the_manifest_signature_is_checked_before_downloading);

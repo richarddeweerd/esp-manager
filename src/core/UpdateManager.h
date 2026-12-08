@@ -296,6 +296,8 @@ private:
     void fail(UpdateErrorCode code, const std::string& version, int httpStatus = 0,
               const std::string& reason = "");
     void failInstall(UpdateErrorCode code);
+    // Logs the memory the driver measured when its connection failed, if it did.
+    void logDriverMemory(const UpdateDriver::Status& status);
     // At begin(): turns a Pending record into Succeeded or RolledBack.
     void reportOutcome();
     void confirmNow();

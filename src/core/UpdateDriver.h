@@ -43,12 +43,16 @@ public:
     struct Status
     {
         JobState state = JobState::Idle;
-        // When Failed: ServerUnreachable, HttpStatus, DownloadFailed, WriteFailed or
+        // When Failed: ServerUnreachable, HttpStatus, DownloadFailed, WriteFailed, LowMemory or
         // NoOtaPartition.
         UpdateErrorCode error = UpdateErrorCode::None;
         int httpStatus = 0;
         // Bytes received so far.
         size_t bytes = 0;
+        // When a connection couldn't be opened: free heap and the largest free block, in bytes,
+        // at that moment; 0 when not measured.
+        uint32_t freeHeap = 0;
+        uint32_t largestBlock = 0;
     };
 
     virtual ~UpdateDriver() = default;

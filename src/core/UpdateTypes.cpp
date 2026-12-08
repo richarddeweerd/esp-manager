@@ -101,4 +101,28 @@ const char* toString(UpdateMethod method)
     return "manual";
 }
 
+bool tlsOutOfMemory(int code)
+{
+    const unsigned magnitude = static_cast<unsigned>(code < 0 ? -code : code);
+    // mbedtls codes are a high-level module's code (bits 7-14) plus a low-level one (bits 0-6).
+    const unsigned high = magnitude & 0x7F80u;
+    const unsigned low = magnitude & 0x007Fu;
+    switch (high)
+    {
+    case 0x1180:  // PEM
+    case 0x2880:  // X509
+    case 0x3400:  // DHM
+    case 0x3F80:  // PK
+    case 0x4D80:  // ECP
+    case 0x5180:  // MD
+    case 0x5780:  // PKCS7
+    case 0x6180:  // CIPHER
+    case 0x7F00:  // SSL
+        return true;
+    default:
+        break;
+    }
+    return low == 0x10 /* MPI */ || low == 0x6A /* ASN1 */;
+}
+
 }  // namespace espmgr

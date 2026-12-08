@@ -52,6 +52,12 @@ enum class UpdateErrorCode : uint8_t
 // A short code for JSON and logs, such as "hash-mismatch"; "none" for None.
 const char* toString(UpdateErrorCode code);
 
+// Whether an mbedtls error code (either sign) says an allocation failed, in the module that
+// reported it or in the lower-level one it adds: 0x4290 is an RSA failure (0x4280) caused by a
+// big-number allocation (0x0010). Lets the update driver tell a device short of memory from a
+// server it can't reach (#63).
+bool tlsOutOfMemory(int code);
+
 // Where the updates part stands.
 enum class UpdateState : uint8_t
 {

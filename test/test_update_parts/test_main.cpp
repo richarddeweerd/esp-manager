@@ -5,6 +5,7 @@
 #include <core/Manifest.h>
 #include <core/SemVer.h>
 #include <core/Sha256.h>
+#include <core/UpdateTypes.h>
 #include <unity.h>
 
 #include <string>
@@ -14,6 +15,7 @@ using espmgr::Manifest;
 using espmgr::resolveUrl;
 using espmgr::SemVer;
 using espmgr::signedStatement;
+using espmgr::tlsOutOfMemory;
 using espmgr::withoutQuery;
 
 namespace
@@ -237,6 +239,23 @@ void test_base64_decodes()
     TEST_ASSERT_FALSE(decodeBase64("TQ===").has_value());
 }
 
+void test_tls_allocation_failures_are_recognised()
+{
+    // What the board in #63 logged: an RSA public-key failure from a big-number allocation.
+    TEST_ASSERT_TRUE(tlsOutOfMemory(0x4290));
+    TEST_ASSERT_TRUE(tlsOutOfMemory(-0x4290));
+    TEST_ASSERT_TRUE(tlsOutOfMemory(-0x7F00));         // SSL
+    TEST_ASSERT_TRUE(tlsOutOfMemory(-0x2880));         // X509
+    TEST_ASSERT_TRUE(tlsOutOfMemory(-0x3F80));         // PK
+    TEST_ASSERT_TRUE(tlsOutOfMemory(-0x4D80));         // ECP
+    TEST_ASSERT_TRUE(tlsOutOfMemory(-0x2800 - 0x6A));  // X509 from an ASN.1 allocation
+    TEST_ASSERT_FALSE(tlsOutOfMemory(0));
+    TEST_ASSERT_FALSE(tlsOutOfMemory(-0x2700));  // X509 certificate verification failed
+    TEST_ASSERT_FALSE(tlsOutOfMemory(-0x7780));  // SSL fatal alert from the server
+    TEST_ASSERT_FALSE(tlsOutOfMemory(-0x4280));  // RSA public-key failure alone
+    TEST_ASSERT_FALSE(tlsOutOfMemory(-0x0050));  // network: connection reset
+}
+
 int main()
 {
     UNITY_BEGIN();
@@ -250,5 +269,6 @@ int main()
     RUN_TEST(test_manifest_reads_the_downgrade_list);
     RUN_TEST(test_image_urls_resolve_against_the_manifest);
     RUN_TEST(test_base64_decodes);
+    RUN_TEST(test_tls_allocation_failures_are_recognised);
     return UNITY_END();
 }
