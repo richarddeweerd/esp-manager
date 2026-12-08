@@ -536,7 +536,7 @@ void test_space_memory_and_slots_are_checked()
     d.fakes.updates.slot = 0;
     d.assertRefused(d.upload(), 409, "no-ota-partition");
     d.fakes.updates.slot = 1310720;
-    d.fakes.system.heap = UpdateManager::kMinFreeHeap - 1;
+    d.fakes.system.heap = UpdateManager::kMinFreeHeapUpload - 1;
     d.assertRefused(d.upload(), 409, "low-memory");
     TEST_ASSERT_EQUAL(UpdateErrorCode::LowMemory, d.failures.back().code);
 }

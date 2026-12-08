@@ -1119,7 +1119,7 @@ void UpdateManager::handleUpload(const HttpRequest& request, HttpServer& http)
         refuseWith(UpdateErrorCode::NoSpace, manifest->version);
         return;
     }
-    if (system_.freeHeap() < minFreeHeap_)
+    if (system_.freeHeap() < kMinFreeHeapUpload)
     {
         log_.error(kTag, "refusing the upload: only %lu bytes of heap free",
                    static_cast<unsigned long>(system_.freeHeap()));

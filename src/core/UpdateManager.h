@@ -46,10 +46,13 @@ public:
     // The first automatic check after connecting waits this long plus up to kCheckJitterMs.
     static constexpr uint32_t kFirstCheckDelayMs = 60000;
     static constexpr uint32_t kCheckJitterMs = 30000;
-    // Memory needed before a check or a download starts (setMinFreeMemory()): free heap, and a
-    // free block large enough for TLS's 16 KB record buffer.
-    static constexpr uint32_t kMinFreeHeap = 40 * 1024;
+    // Memory needed before a check or a download starts (setMinFreeMemory()): free heap, about
+    // what one uses at its peak with the default TLS settings (63-73 KB on the rig), and a free
+    // block large enough for TLS's 16 KB record buffer.
+    static constexpr uint32_t kMinFreeHeap = 72 * 1024;
     static constexpr uint32_t kMinLargestBlock = 20 * 1024;
+    // Free heap needed before an upload from the Management Interface, which uses no TLS.
+    static constexpr uint32_t kMinFreeHeapUpload = 40 * 1024;
     // An automatic check put off for lack of memory is tried again this much later.
     static constexpr uint32_t kLowMemoryRetryMs = 60000;
     // Progress events come at most this often.
@@ -155,10 +158,10 @@ public:
     // Removes the install condition.
     UpdateManager& setInstallCondition(std::nullptr_t);
     // The memory a check or a download needs before it starts: free heap and the largest free
-    // block, in bytes (40 KB and 20 KB by default; 0 skips that test). With less, check() and
+    // block, in bytes (72 KB and 20 KB by default; 0 skips that test). With less, check() and
     // install() fail with LowMemory, and an automatic check is put off a minute without
-    // onUpdateFailed. An upload from the Management Interface, which uses no TLS, looks at the
-    // free heap only.
+    // onUpdateFailed. An upload from the Management Interface, which uses no TLS, needs
+    // kMinFreeHeapUpload instead.
     UpdateManager& setMinFreeMemory(uint32_t freeHeap, uint32_t largestBlock);
     // Restarts 2 s after installing (the default). With false, the sketch restarts when it
     // suits; the new firmware starts then.

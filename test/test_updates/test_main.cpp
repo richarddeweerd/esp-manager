@@ -633,7 +633,7 @@ void test_install_checks_space_memory_and_partitions_first()
     d.esp.process();
     TEST_ASSERT_EQUAL(UpdateErrorCode::LowMemory, d.failures.back().code);
     TEST_ASSERT_EQUAL(0, d.fakes.updates.downloads);
-    d.fakes.system.heap = 60000;
+    d.fakes.system.heap = 80000;
     TEST_ASSERT_TRUE(d.updates().install());
 }
 
@@ -736,7 +736,7 @@ void test_a_check_needs_free_heap_and_a_large_enough_block()
     TEST_ASSERT_EQUAL(0, d.fakes.updates.fetches);
     TEST_ASSERT_EQUAL(UpdateErrorCode::LowMemory, d.failures.back().code);
     TEST_ASSERT_TRUE(d.fakes.log.contains("can't check for updates: 180000 bytes of heap free, "
-                                          "largest block 20479 (needs 40960 and 20480)"));
+                                          "largest block 20479 (needs 73728 and 20480)"));
     d.fakes.system.largestBlock = UpdateManager::kMinLargestBlock;
     d.fakes.system.heap = UpdateManager::kMinFreeHeap - 1;
     TEST_ASSERT_FALSE(d.updates().check());
