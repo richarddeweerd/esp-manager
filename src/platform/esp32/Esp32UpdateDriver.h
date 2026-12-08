@@ -5,6 +5,7 @@
 #include <esp_partition.h>
 
 #include <atomic>
+#include <memory>
 #include <string>
 
 namespace espmgr
@@ -67,6 +68,9 @@ private:
     Sha256 hash_{};
     const esp_partition_t* partition_ = nullptr;
     bool downloaded_ = false;
+    // The job's read buffer (kChunk bytes): allocated by start() before the task, freed by
+    // finish().
+    std::unique_ptr<char[]> chunk_;
 
     std::atomic<JobState> state_{JobState::Idle};
     std::atomic<UpdateErrorCode> error_{UpdateErrorCode::None};
