@@ -545,7 +545,7 @@ This writes `stable.json` next to the image; put both in the server folder. Use 
 - **Installing**: the default policy, `Notify`, only raises `onUpdateAvailable` and shows the update in the Management Interface; `install()` or the Owner's *Install update* installs it. `setInstallPolicy(espmgr::InstallPolicy::Install)` installs by itself.
 - **Install condition**: `setInstallCondition(fn)` guards every install ("not while the pump runs"). With the `Install` policy the update waits quietly until `fn` returns true. `install()` and the Owner's *Install update* are refused while it returns false: `onUpdateFailed` gets `Blocked`, the Management Interface says the device doesn't allow an update right now, and the update stays available to install later. To tell the Owner why, take a reason: `setInstallCondition([](std::string& reason) { if (pumpRunning) { reason = "the pump is running"; return false; } return true; })`. The page shows it, `UpdateError::reason` carries it and the log records it (at most 64 characters, so never a secret). A refusal isn't an install attempt, so `lastResult()` keeps the last real one. `setInstallCondition(nullptr)` removes it. The condition is asked only before the download starts; if the sketch needs to keep its state while the download runs, refuse the change itself while `state()` is `Downloading`, `Verifying`, `Installing` or `Restarting` (or `onUpdateStarted()` has been raised).
 - **Before downloading**, the device checks that the image fits the other slot and that the partition table has two app slots.
-- **Memory.** A check or a download starts only with 72 KB of heap free and a free block of at least 20 KB, for TLS's record buffer; otherwise `check()` and `install()` fail with `LowMemory`, and an automatic check waits a minute and tries again without `onUpdateFailed()`. `esp.updates().setMinFreeMemory(freeHeap, largestBlock)` changes both (0 skips a test). A failed connection logs the free heap and largest block it saw.
+- **Memory**: a check or a download starts only with 72 KB of heap free and a free block of at least 20 KB; otherwise `check()` and `install()` fail with `LowMemory`, and an automatic check waits a minute and tries again without `onUpdateFailed()`. See [Memory for updates](#memory-for-updates) for how much they use and how to need less.
 - **Downloading** happens in the background; `process()` keeps running, and so does Wi-Fi. The Manifest's signature is checked before anything is downloaded, and the image against the signed `size` and `sha256` before it becomes the boot image. Then the device restarts after 2 s, unless `setRestartAfterInstall(false)` leaves that to you. A failed or interrupted download leaves the running firmware alone.
 - **Confirming**: new firmware starts as *pending*. It's confirmed once it connects to a Saved Network, or after running for 10 minutes. If it restarts before that, after a crash say, the bootloader goes back to the previous firmware, which reports `RolledBack`. With `confirmManually()` your sketch calls `esp.updates().markValid()` itself, once it knows it works.
 - **Events**: `esp.onUpdateAvailable()`, `onUpdateStarted()`, `onUpdateProgress()` (percent, at most every 250 ms), `onUpdateCompleted()` just before the restart, and `onUpdateFailed()` with an `UpdateError`: `ServerUnreachable`, `HttpStatus` (with the code), `ManifestInvalid`, `VersionInvalid`, `TooOld`, `NoSpace`, `LowMemory`, `NoOtaPartition`, `Unsigned`, `DownloadFailed`, `SizeMismatch`, `HashMismatch`, `SignatureInvalid`, `WriteFailed`, `RolledBack` or `Blocked` (with the install condition's `reason`), named by `espmgr::toString()`.
@@ -593,7 +593,36 @@ An uploaded release goes through the same checks as one from the server, all bef
 
 How it travels: the page first sends the Manifest's fields to `POST /api/updates/upload` (behind the Management Interface's login). The device answers with the upload port and a one-time token, valid for 60 seconds and only from the same address, and the page then sends the image to `http://<device>:<port>/upload?token=<token>`. The device receives it in the background, so `loop()` keeps running. Anything else on the upload port is closed without an answer, and the port is open only while an upload is expected. So the Owner's browser must reach the device directly: a Management Interface reached through a reverse proxy or a single forwarded port can't reach the upload port, and the page says so. A script can do the same two steps, with Digest authentication and the header `X-Requested-With: EspManager` on the first, and `curl --data-binary @firmware.bin "http://<device>:8080/upload?token=<token>"` for the second.
 
-### Branding
+#### Memory for updates
+
+A check and a download each open an HTTPS connection, and that is where the memory goes. While one runs, the device holds the update task's 8 KB stack, 2 KB receive and 2 KB transmit buffers for HTTP, a 4 KB read buffer, and the TLS session: with Arduino-ESP32's default settings, a 16 KB incoming and a 16 KB outgoing record buffer, plus what the handshake needs to check the server's certificates. Measured peaks (free heap before, minus the lowest free heap during):
+
+| | ESP32 | ESP32-S3 |
+|---|---|---|
+| Check, server with an ECDSA P-256 certificate | 63 KB | 64 KB |
+| Download, same server | 70 KB | 73 KB |
+
+These come from the hardware test rig (`test/test_hw_ota` prints them on every run), with nothing else using TLS. A download needs a few KB more than a check, for writing to flash. A check against a server with a Let's Encrypt RSA chain, sampled once a second on an ESP32 in use, came to about 70 KB.
+
+So a device needs that much free at once, and in one piece for the 16 KB buffers. Every other TLS connection the sketch keeps open, MQTT say, holds a TLS session of its own, and on an ESP32 without PSRAM the two together can leave too little: the handshake then fails, which EspManager reports as `LowMemory`, and the log shows the free heap and largest block it saw. Before each check or download EspManager tests for 72 KB free, about the peak above, and a 20 KB block, so it doesn't start a handshake that would fail. `esp.updates().setMinFreeMemory(freeHeap, largestBlock)` changes those (0 skips a test): lower them after making TLS leaner as below, or raise them if your server needs more.
+
+If memory is tight:
+
+- **Make TLS leaner.** These settings affect every TLS connection in the sketch: they keep the 16 KB incoming buffer servers need, cut the outgoing one to 4 KB (requests and small messages fit; larger writes go out in several records), allocate the buffers only while they're used (`DYNAMIC_BUFFER`, which needs DTLS off), and drop the server's certificate after the handshake (about 4 KB). With pioarduino, put them in a file next to `platformio.ini`, say `sdkconfig.tls`:
+
+  ```text
+  CONFIG_MBEDTLS_ASYMMETRIC_CONTENT_LEN=y
+  CONFIG_MBEDTLS_SSL_IN_CONTENT_LEN=16384
+  CONFIG_MBEDTLS_SSL_OUT_CONTENT_LEN=4096
+  # CONFIG_MBEDTLS_SSL_KEEP_PEER_CERTIFICATE is not set
+  # CONFIG_MBEDTLS_SSL_PROTO_DTLS is not set
+  CONFIG_MBEDTLS_DYNAMIC_BUFFER=y
+  CONFIG_MBEDTLS_DYNAMIC_FREE_CONFIG_DATA=y
+  ```
+
+  and name it in your environment with `custom_sdkconfig = file://sdkconfig.tls`. The settings must be in a file: in `platformio.ini` itself a line starting with `#` is a comment, so the two that switch something off would be lost. pioarduino then compiles Arduino-ESP32's libraries itself, which takes a few minutes the first time. Three things to know: copy the partition table into your project (`min_spiffs.csv` from Arduino-ESP32's `tools/partitions/`), since such a build doesn't find the built-in ones; delete the generated `sdkconfig.<env>` after changing the file, or the old settings stay; and don't switch DTLS off if the sketch uses it (CoAP over DTLS, say). The Arduino IDE has no such option: it uses the precompiled libraries. These settings build for all three boards with the pinned pioarduino release; we haven't measured how much each saves.
+- **Pause your own TLS connections** around a check or a download. With automatic checks off, the sketch can close its MQTT connection, call `esp.updates().check()`, and reconnect once `state()` is no longer `Checking`; with the `Notify` policy it can do the same around `install()`. `setInstallCondition()` can hold an automatic install until the sketch is ready.
+- **Check less often.** Each check is one handshake; the default interval is 24 hours.
 
 Both web pages can carry your product's look. Set it at any time; the pages read it each time they load:
 
