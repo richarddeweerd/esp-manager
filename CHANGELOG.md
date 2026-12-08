@@ -6,6 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- `esp.updates().setMinFreeMemory(freeHeap, largestBlock)` sets the memory a check or a download needs before it starts; `System::largestFreeBlock()` reports the largest free block (#64).
 - `esp.disconnect()` and `esp.reconnect()` (#58): leave the network and stay `Idle` without retrying, until `reconnect()` or a network the Owner sets up in the Provisioning Portal. `onDisconnected(None)` follows if the device was connected; the time doesn't count towards `setOpenAfterFailingFor()`, and `waitForConnection()` returns `false` at once meanwhile.
 - README *Versioning*: what the public API covers from `1.0.0` on.
 - `scripts/build-examples-arduino.sh` builds every example with `arduino-cli` and Arduino-ESP32 3.3.12, the version PlatformIO builds with, using the *Minimal SPIFFS* partition scheme for the update example; CI runs it for the three boards (#59).
@@ -15,6 +16,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Changed
 
+- An update check now needs memory too (#64): a check or a download starts only with 40 KB of heap free and a free block of at least 20 KB, since TLS needs one contiguous record buffer and total free heap says little about that. Without it, `check()` fails with `LowMemory` (`/api/updates/check` answers `low-memory`), `install()` as before, and an automatic check waits a minute and tries again without `onUpdateFailed()`.
 - The members `EspManager` drives are no longer public (#58): `begin()`, `process()`, `start()`/`stop()` on `esp.portal()`, `settingChanged()`, `esp.settings().check()`/`missingRequired()`/`apply()`/`reset()`/`load()`, `esp.networks().load()`, `esp.connectionHistory().record…()`, `esp.management().addRoute()`, and `attach()`/`addRoutes()`/`writeStatus()`/`writeJson()` on `esp.updates()`. Use `esp.startPortal()`, `esp.stopPortal()` and `esp.settingsReset()` instead; calling `esp.portal().start()` skipped the wait for a running update.
 - The setters on `esp.portal()` and `esp.ui()` that check nothing (`setTimeout()`, `setRestartOnTimeout()`, `setOpenAfterFailingFor()`, `setCaptivePortal()`, `setMinSignal()`, `setTheme()`, `setCss()`) return the object, so calls can be chained.
 - Picking an open network in the Provisioning Portal shows the network screen (with the address option) before connecting, instead of connecting at once.

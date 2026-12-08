@@ -725,6 +725,72 @@ void test_automatic_checks_follow_the_connection_and_interval()
     TEST_ASSERT_EQUAL(2, d.fakes.updates.fetches);
 }
 
+void test_a_check_needs_free_heap_and_a_large_enough_block()
+{
+    Device d;
+    d.connect();
+    // Plenty free in total, but split up: TLS can't get its record buffer (#64).
+    d.fakes.system.largestBlock = UpdateManager::kMinLargestBlock - 1;
+    TEST_ASSERT_FALSE(d.updates().check());
+    d.esp.process();
+    TEST_ASSERT_EQUAL(0, d.fakes.updates.fetches);
+    TEST_ASSERT_EQUAL(UpdateErrorCode::LowMemory, d.failures.back().code);
+    TEST_ASSERT_TRUE(d.fakes.log.contains("can't check for updates: 180000 bytes of heap free, "
+                                          "largest block 20479 (needs 40960 and 20480)"));
+    d.fakes.system.largestBlock = UpdateManager::kMinLargestBlock;
+    d.fakes.system.heap = UpdateManager::kMinFreeHeap - 1;
+    TEST_ASSERT_FALSE(d.updates().check());
+    d.fakes.system.heap = UpdateManager::kMinFreeHeap;
+    TEST_ASSERT_TRUE(d.updates().check());
+}
+
+void test_the_sketch_sets_the_memory_an_update_needs()
+{
+    Device d;
+    d.connect();
+    d.fakes.system.heap = 30000;
+    d.fakes.system.largestBlock = 12000;
+    d.updates().setMinFreeMemory(30000, 12000);
+    TEST_ASSERT_TRUE(d.updates().check());
+    d.fakes.updates.finishFetch(manifest("2.0.0"));
+    d.esp.process();
+    d.updates().setMinFreeMemory(0, 0);
+    d.fakes.system.heap = 1000;
+    d.fakes.system.largestBlock = 1000;
+    TEST_ASSERT_TRUE(d.updates().install());
+}
+
+void test_an_install_short_of_a_large_block_is_refused()
+{
+    Device d;
+    d.connect();
+    d.checkWith(manifest("2.0.0"));
+    d.fakes.system.largestBlock = 15000;
+    TEST_ASSERT_FALSE(d.updates().install());
+    d.esp.process();
+    TEST_ASSERT_EQUAL(UpdateErrorCode::LowMemory, d.failures.back().code);
+    TEST_ASSERT_EQUAL(0, d.fakes.updates.downloads);
+    TEST_ASSERT_EQUAL(UpdateState::Available, d.updates().state());
+}
+
+void test_an_automatic_check_short_of_memory_waits_a_minute_without_failing()
+{
+    Device d;
+    d.updates().setAutoCheck(true);
+    d.fakes.clock.randomValues.push_back(5000);
+    d.connect();
+    d.fakes.system.largestBlock = 10000;
+    d.advance(65000);
+    TEST_ASSERT_EQUAL(0, d.fakes.updates.fetches);
+    TEST_ASSERT_TRUE(d.failures.empty());
+    TEST_ASSERT_TRUE(d.fakes.log.contains("automatic update check put off a minute"));
+    d.fakes.system.largestBlock = 110000;
+    d.advance(UpdateManager::kLowMemoryRetryMs - 1000);
+    TEST_ASSERT_EQUAL(0, d.fakes.updates.fetches);
+    d.advance(2000);
+    TEST_ASSERT_EQUAL(1, d.fakes.updates.fetches);
+}
+
 void test_automatic_checks_are_off_by_default_and_wait_for_the_portal()
 {
     Device d;
@@ -1043,6 +1109,10 @@ int main()
     RUN_TEST(test_a_failed_or_interrupted_download_keeps_the_firmware);
     RUN_TEST(test_automatic_checks_follow_the_connection_and_interval);
     RUN_TEST(test_automatic_checks_are_off_by_default_and_wait_for_the_portal);
+    RUN_TEST(test_a_check_needs_free_heap_and_a_large_enough_block);
+    RUN_TEST(test_the_sketch_sets_the_memory_an_update_needs);
+    RUN_TEST(test_an_install_short_of_a_large_block_is_refused);
+    RUN_TEST(test_an_automatic_check_short_of_memory_waits_a_minute_without_failing);
     RUN_TEST(test_the_check_interval_has_a_minimum);
     RUN_TEST(test_the_install_policy_installs_when_the_condition_allows);
     RUN_TEST(test_the_install_condition_refuses_an_install_by_hand);

@@ -60,6 +60,8 @@ public:
 
     // Bytes of heap that are free now.
     virtual uint32_t freeHeap() const = 0;
+    // Bytes in the largest free block: what a single allocation can get at most.
+    virtual uint32_t largestFreeBlock() const = 0;
     // The chip and its revision, such as "ESP32-S3 rev 0".
     virtual std::string chipModel() const = 0;
 
