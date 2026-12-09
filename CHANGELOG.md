@@ -23,6 +23,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 - A Saved Network refused for its static address now reports `static-ip-missing` or `subnet-invalid`, not `password-invalid`.
 - An update check, download or upload on a device short of memory now fails with `LowMemory` at once, instead of after the TLS handshake: the 4 KB read buffer is allocated before anything is opened (#62).
+- A TLS handshake that runs out of memory now fails with `LowMemory` instead of `ServerUnreachable`, which pointed at the network or the server. The update log adds the free heap and the largest free block measured when the connection failed (#63).
 
 ## [0.10.0] - 2026-12-03
 

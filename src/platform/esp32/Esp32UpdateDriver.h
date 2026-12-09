@@ -76,6 +76,8 @@ private:
     std::atomic<UpdateErrorCode> error_{UpdateErrorCode::None};
     std::atomic<int> httpStatus_{0};
     std::atomic<size_t> bytes_{0};
+    std::atomic<uint32_t> freeHeap_{0};
+    std::atomic<uint32_t> largestBlock_{0};
     std::atomic<bool> abort_{false};
 };
 

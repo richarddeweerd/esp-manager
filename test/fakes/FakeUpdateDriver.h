@@ -154,6 +154,14 @@ public:
         job.httpStatus = httpStatus;
     }
 
+    // A connection that couldn't be opened, with the memory measured at that moment.
+    void failToOpen(UpdateErrorCode error, uint32_t freeHeap, uint32_t largestBlock)
+    {
+        fail(error);
+        job.freeHeap = freeHeap;
+        job.largestBlock = largestBlock;
+    }
+
     Status job;
     bool downloading = false;
     std::vector<UpdateRequest> requests;

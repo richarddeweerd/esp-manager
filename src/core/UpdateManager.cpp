@@ -642,6 +642,7 @@ void UpdateManager::finishCheck(const UpdateDriver::Status& status)
             state_ = UpdateState::Available;
         }
         fail(code, "", status.httpStatus);
+        logDriverMemory(status);
         return;
     }
     std::optional<Manifest> manifest = Manifest::parse(driver_->body());
@@ -878,6 +879,7 @@ void UpdateManager::processDownload(const UpdateDriver::Status& status)
     {
         failInstall(status.error == UpdateErrorCode::None ? UpdateErrorCode::DownloadFailed
                                                           : status.error);
+        logDriverMemory(status);
         return;
     }
     const uint64_t now = clock_.nowMs();
@@ -1153,6 +1155,17 @@ void UpdateManager::fail(UpdateErrorCode code, const std::string& version, int h
         log_.warn(kTag, "update failed: %s", toString(code));
     }
     events_.raiseUpdateFailed(lastError_);
+}
+
+void UpdateManager::logDriverMemory(const UpdateDriver::Status& status)
+{
+    if (status.freeHeap == 0)
+    {
+        return;
+    }
+    log_.warn(kTag, "memory when the connection failed: %lu bytes free, largest block %lu",
+              static_cast<unsigned long>(status.freeHeap),
+              static_cast<unsigned long>(status.largestBlock));
 }
 
 void UpdateManager::failInstall(UpdateErrorCode code)

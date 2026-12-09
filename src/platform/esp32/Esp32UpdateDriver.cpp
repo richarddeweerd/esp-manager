@@ -1,6 +1,7 @@
 #include "platform/esp32/Esp32UpdateDriver.h"
 
 #include <esp_crt_bundle.h>
+#include <esp_heap_caps.h>
 #include <esp_http_client.h>
 #include <esp_ota_ops.h>
 #include <esp_timer.h>
@@ -305,6 +306,8 @@ bool Esp32UpdateDriver::start(Job job, size_t limit)
     error_.store(UpdateErrorCode::None);
     httpStatus_.store(0);
     bytes_.store(0);
+    freeHeap_.store(0);
+    largestBlock_.store(0);
     abort_.store(false);
     state_.store(JobState::Running);
     // The read buffer comes first: allocated once TLS holds its buffers, it is the allocation most
@@ -382,10 +385,20 @@ void Esp32UpdateDriver::runHttp()
     int status = 0;
     for (int redirects = 0;; ++redirects)
     {
-        if (esp_http_client_open(client, 0) != ESP_OK)
+        const esp_err_t opened = esp_http_client_open(client, 0);
+        if (opened != ESP_OK)
         {
+            // A handshake that ran out of memory is the device's problem, not the server's
+            // (#63). Measured before the cleanup frees what the attempt held.
+            freeHeap_.store(heap_caps_get_free_size(MALLOC_CAP_8BIT));
+            largestBlock_.store(heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));
+            int tlsCode = 0;
+            int tlsFlags = 0;
+            esp_http_client_get_and_clear_last_tls_error(client, &tlsCode, &tlsFlags);
             esp_http_client_cleanup(client);
-            finish(JobState::Failed, UpdateErrorCode::ServerUnreachable);
+            finish(JobState::Failed, opened == ESP_ERR_NO_MEM || tlsOutOfMemory(tlsCode)
+                                         ? UpdateErrorCode::LowMemory
+                                         : UpdateErrorCode::ServerUnreachable);
             return;
         }
         length = esp_http_client_fetch_headers(client);
@@ -665,6 +678,8 @@ UpdateDriver::Status Esp32UpdateDriver::status() const
     status.error = error_.load();
     status.httpStatus = httpStatus_.load();
     status.bytes = bytes_.load();
+    status.freeHeap = freeHeap_.load();
+    status.largestBlock = largestBlock_.load();
     return status;
 }
 
