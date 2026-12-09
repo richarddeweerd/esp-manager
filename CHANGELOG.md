@@ -6,6 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- README *Memory for updates*: how much heap a check and a download use (measured on the rig: 63–64 KB and 70–73 KB), what to do when memory is tight, and leaner mbedtls settings for pioarduino's `custom_sdkconfig` (#65). `test_hw_ota` prints the figures on every run.
 - `esp.updates().setMinFreeMemory(freeHeap, largestBlock)` sets the memory a check or a download needs before it starts; `System::largestFreeBlock()` reports the largest free block (#64).
 - `esp.disconnect()` and `esp.reconnect()` (#58): leave the network and stay `Idle` without retrying, until `reconnect()` or a network the Owner sets up in the Provisioning Portal. `onDisconnected(None)` follows if the device was connected; the time doesn't count towards `setOpenAfterFailingFor()`, and `waitForConnection()` returns `false` at once meanwhile.
 - README *Versioning*: what the public API covers from `1.0.0` on.

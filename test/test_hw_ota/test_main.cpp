@@ -27,6 +27,7 @@
 #include <EspManager.h>
 #include <Preferences.h>
 #include <WiFi.h>
+#include <esp_heap_caps.h>
 #include <esp_ota_ops.h>
 #include <esp_system.h>
 #include <unity.h>
@@ -136,6 +137,32 @@ template <typename Done> bool processUntil(Done done, uint32_t timeoutMs)
     return false;
 }
 
+// Measures the heap an update step uses: free heap and largest block before, and the lowest free
+// heap until stop(). The README's memory figures come from these lines (#65).
+class HeapWatch
+{
+public:
+    HeapWatch()
+        : before_(heap_caps_get_free_size(MALLOC_CAP_8BIT)),
+          largest_(heap_caps_get_largest_free_block(MALLOC_CAP_8BIT))
+    {
+        heap_caps_monitor_local_minimum_free_size_start();
+    }
+
+    void stop(const char* what)
+    {
+        const uint32_t lowest = heap_caps_get_minimum_free_size(MALLOC_CAP_8BIT);
+        heap_caps_monitor_local_minimum_free_size_stop();
+        Serial.printf("heap %s: %u free before (largest block %u), lowest %u, peak use %u\n", what,
+                      static_cast<unsigned>(before_), static_cast<unsigned>(largest_),
+                      static_cast<unsigned>(lowest), static_cast<unsigned>(before_ - lowest));
+    }
+
+private:
+    uint32_t before_;
+    uint32_t largest_;
+};
+
 // Checks `channel` and waits for the answer: the version found, or "" with the failure counted.
 std::string checkChannel(const char* channel)
 {
@@ -217,11 +244,15 @@ void test_a_manifest_for_another_channel_is_refused()
 
 void test_an_image_that_doesnt_match_the_signed_hash_is_refused()
 {
+    HeapWatch checking;
     TEST_ASSERT_EQUAL_STRING("9.0.0", checkChannel("tampered").c_str());
+    checking.stop("check");
     const size_t failed = failures.size();
+    HeapWatch downloading;
     TEST_ASSERT_TRUE(esp.updates().install());
     TEST_ASSERT_TRUE_MESSAGE(processUntil([&] { return failures.size() > failed; }, 120000),
                              "the install didn't end within 2 minutes");
+    downloading.stop("download");
     TEST_ASSERT_EQUAL_STRING("hash-mismatch", espmgr::toString(failures.back().code));
     TEST_ASSERT_GREATER_THAN(0, progressEvents);
     TEST_ASSERT_EQUAL(UpdateOutcome::Failed, esp.updates().lastResult().outcome);
