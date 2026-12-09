@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-09
+
+The last release before 1.0.0: the API review, `disconnect()`/`reconnect()`, static addresses from the web, and updates that cope with a device short of memory.
+
 ### Added
 
 - README *Memory for updates*: how much heap a check and a download use (measured on the rig: 63–64 KB and 70–73 KB), what to do when memory is tight, and leaner mbedtls settings for pioarduino's `custom_sdkconfig` (#65). `test_hw_ota` prints the figures on every run.
@@ -167,7 +171,8 @@ The first release: connecting, setup from a phone and an optional management pag
 - Examples: `Basic`, and `Button`, which opens the Provisioning Portal on a short press of the BOOT button and starts a Network Reset or Factory Reset when it's held (#20).
 - Hardware interfaces (`WifiDriver`, `Storage`, `Clock`, `HttpServer`, `LogSink`, `System`) with ESP32 implementations, fakes and host unit tests, plus on-device tests and the scripts to build and run them (#3, #28).
 
-[Unreleased]: https://github.com/richarddeweerd/esp-manager/compare/v0.10.0...HEAD
+[Unreleased]: https://github.com/richarddeweerd/esp-manager/compare/v0.11.0...HEAD
+[0.11.0]: https://github.com/richarddeweerd/esp-manager/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/richarddeweerd/esp-manager/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/richarddeweerd/esp-manager/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/richarddeweerd/esp-manager/compare/v0.7.0...v0.8.0
