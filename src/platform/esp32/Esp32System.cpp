@@ -1,6 +1,7 @@
 #include "platform/esp32/Esp32System.h"
 
 #include <Arduino.h>
+#include <esp_heap_caps.h>
 #include <esp_ota_ops.h>
 #include <esp_system.h>
 
@@ -10,6 +11,11 @@ namespace espmgr
 uint32_t Esp32System::freeHeap() const
 {
     return ESP.getFreeHeap();
+}
+
+uint32_t Esp32System::largestFreeBlock() const
+{
+    return static_cast<uint32_t>(heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));
 }
 
 std::string Esp32System::chipModel() const

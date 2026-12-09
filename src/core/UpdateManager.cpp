@@ -275,6 +275,13 @@ UpdateManager& UpdateManager::setInstallCondition(std::nullptr_t)
     return *this;
 }
 
+UpdateManager& UpdateManager::setMinFreeMemory(uint32_t freeHeap, uint32_t largestBlock)
+{
+    minFreeHeap_ = freeHeap;
+    minLargestBlock_ = largestBlock;
+    return *this;
+}
+
 UpdateManager& UpdateManager::setRestartAfterInstall(bool restart)
 {
     restartAfterInstall_ = restart;
@@ -325,6 +332,11 @@ bool UpdateManager::check()
     if (connection_.state() != ConnectionState::Connected || state_ == UpdateState::Checking ||
         busy())
     {
+        return false;
+    }
+    if (!memoryForTls("can't check for updates"))
+    {
+        fail(UpdateErrorCode::LowMemory, "");
         return false;
     }
     startCheck(UpdateMethod::Manual);
@@ -468,9 +480,19 @@ void UpdateManager::addRoutes(ManagementInterface& management)
     management.addRoute(HttpMethod::Post, "/api/updates/check", true, "update check",
                         [this](const HttpRequest&, HttpServer& http)
                         {
-                            const bool started = check();
-                            http.send(started ? 200 : 409, "application/json",
-                                      started ? "{\"ok\":true}" : "{\"error\":\"busy\"}");
+                            const uint32_t before = failures_;
+                            if (check())
+                            {
+                                http.send(200, "application/json", "{\"ok\":true}");
+                                return;
+                            }
+                            // Refused for memory, it says so; otherwise something else runs.
+                            JsonWriter json;
+                            json.beginObject()
+                                .key("error")
+                                .string(failures_ != before ? toString(lastError_.code) : "busy")
+                                .endObject();
+                            http.send(409, "application/json", json.str());
                         });
     management.addRoute(HttpMethod::Post, "/api/updates/install", true, "update install",
                         [this](const HttpRequest&, HttpServer& http)
@@ -595,7 +617,14 @@ void UpdateManager::process()
     if (autoCheck() && configured() && connected && canCheck && nextCheckMs_ != 0 &&
         now >= nextCheckMs_ && !(hooks_.portalActive && hooks_.portalActive()))
     {
-        startCheck(UpdateMethod::Automatic);
+        if (memoryForTls("automatic update check put off a minute"))
+        {
+            startCheck(UpdateMethod::Automatic);
+        }
+        else
+        {
+            nextCheckMs_ = now + kLowMemoryRetryMs;
+        }
     }
 }
 
@@ -842,10 +871,8 @@ bool UpdateManager::startInstall(UpdateMethod method)
         failInstall(UpdateErrorCode::NoSpace);
         return false;
     }
-    if (system_.freeHeap() < kMinFreeHeap)
+    if (!memoryForTls("refusing to install"))
     {
-        log_.error(kTag, "refusing to install: only %lu bytes of heap free",
-                   static_cast<unsigned long>(system_.freeHeap()));
         failInstall(UpdateErrorCode::LowMemory);
         return false;
     }
@@ -1092,7 +1119,7 @@ void UpdateManager::handleUpload(const HttpRequest& request, HttpServer& http)
         refuseWith(UpdateErrorCode::NoSpace, manifest->version);
         return;
     }
-    if (system_.freeHeap() < kMinFreeHeap)
+    if (system_.freeHeap() < kMinFreeHeapUpload)
     {
         log_.error(kTag, "refusing the upload: only %lu bytes of heap free",
                    static_cast<unsigned long>(system_.freeHeap()));
@@ -1166,6 +1193,21 @@ void UpdateManager::logDriverMemory(const UpdateDriver::Status& status)
     log_.warn(kTag, "memory when the connection failed: %lu bytes free, largest block %lu",
               static_cast<unsigned long>(status.freeHeap),
               static_cast<unsigned long>(status.largestBlock));
+}
+
+bool UpdateManager::memoryForTls(const char* action)
+{
+    const uint32_t free = system_.freeHeap();
+    const uint32_t largest = system_.largestFreeBlock();
+    if (free >= minFreeHeap_ && largest >= minLargestBlock_)
+    {
+        return true;
+    }
+    log_.warn(kTag, "%s: %lu bytes of heap free, largest block %lu (needs %lu and %lu)", action,
+              static_cast<unsigned long>(free), static_cast<unsigned long>(largest),
+              static_cast<unsigned long>(minFreeHeap_),
+              static_cast<unsigned long>(minLargestBlock_));
+    return false;
 }
 
 void UpdateManager::failInstall(UpdateErrorCode code)

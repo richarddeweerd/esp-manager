@@ -189,6 +189,16 @@ void test_check_and_install_from_the_page()
     TEST_ASSERT_TRUE(has(busy.body, R"({"error":"busy"})"));
 }
 
+void test_a_check_short_of_memory_says_so()
+{
+    Device d;
+    d.begin();
+    d.fakes.system.largestBlock = 1000;
+    const FakeHttpServer::Response response = d.post("/api/updates/check");
+    TEST_ASSERT_EQUAL_INT(409, response.status);
+    TEST_ASSERT_TRUE(has(response.body, R"({"error":"low-memory"})"));
+}
+
 void test_a_refused_install_says_why()
 {
     Device d;
@@ -316,6 +326,7 @@ int main()
     RUN_TEST(test_without_updates_there_are_no_routes);
     RUN_TEST(test_get_updates_reports_the_state);
     RUN_TEST(test_check_and_install_from_the_page);
+    RUN_TEST(test_a_check_short_of_memory_says_so);
     RUN_TEST(test_a_refused_install_says_why);
     RUN_TEST(test_an_install_the_condition_refuses_says_why);
     RUN_TEST(test_a_repeated_refusal_says_why);

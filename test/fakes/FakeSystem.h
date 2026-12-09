@@ -14,6 +14,11 @@ public:
         return heap;
     }
 
+    uint32_t largestFreeBlock() const override
+    {
+        return largestBlock;
+    }
+
     std::string chipModel() const override
     {
         return chip;
@@ -41,6 +46,7 @@ public:
     }
 
     uint32_t heap = 180000;
+    uint32_t largestBlock = 110000;
     std::string chip = "ESP32-C3 rev 4";
     int restarts = 0;
     bool pending = false;
