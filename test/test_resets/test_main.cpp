@@ -187,6 +187,31 @@ void test_factory_reset_restarts_a_moment_later()
     TEST_ASSERT_EQUAL_INT(1, d.fakes.system.restarts);
 }
 
+// The device restarts a moment after erasing, so nothing new starts in that moment: before #67
+// the Provisioning Portal, finding no Saved Network, began opening its access point.
+void test_factory_reset_starts_nothing_before_restarting()
+{
+    Device d;
+    d.fakes.wifi.scanStartSucceeds = true;
+    const int scans = d.fakes.wifi.scansStarted;
+    const size_t connects = d.fakes.wifi.connectCalls.size();
+    d.esp.factoryReset();
+    for (int i = 0; i < 4; ++i)
+    {
+        d.wait(100);
+    }
+    TEST_ASSERT_EQUAL_INT(0, d.fakes.system.restarts);
+    TEST_ASSERT_EQUAL(PortalState::Off, d.esp.portalState());
+    TEST_ASSERT_FALSE(d.fakes.wifi.accessPointActive);
+    TEST_ASSERT_EQUAL_INT(scans, d.fakes.wifi.scansStarted);
+    TEST_ASSERT_EQUAL_UINT32(connects, d.fakes.wifi.connectCalls.size());
+    // Leaving the network is reported; the portal never starts.
+    TEST_ASSERT_EQUAL_UINT32(1, d.events.size());
+    TEST_ASSERT_EQUAL_STRING("disconnected none", d.events[0].c_str());
+    d.wait(100);
+    TEST_ASSERT_EQUAL_INT(1, d.fakes.system.restarts);
+}
+
 void test_failed_erase_is_reported_and_still_restarts()
 {
     Device d;
@@ -291,6 +316,7 @@ int main()
     RUN_TEST(test_settings_reset_keeps_networks_and_data);
     RUN_TEST(test_factory_reset_erases_everything);
     RUN_TEST(test_factory_reset_restarts_a_moment_later);
+    RUN_TEST(test_factory_reset_starts_nothing_before_restarting);
     RUN_TEST(test_failed_erase_is_reported_and_still_restarts);
     RUN_TEST(test_restart_waits_for_process_and_leaves_the_network_first);
     RUN_TEST(test_device_tab_actions_run_after_their_answer);

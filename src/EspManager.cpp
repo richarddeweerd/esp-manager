@@ -70,6 +70,15 @@ void EspManager::process()
         platform_.system.restart();
         return;
     }
+    if (restartPending_)
+    {
+        // Nothing new starts in the moment before restarting: after a Factory Reset the portal
+        // would otherwise find no Saved Network and start its access point (#67). Requests are
+        // still answered and events delivered.
+        routes_.handle();
+        events_.deliver();
+        return;
+    }
     // The parts do their work first; listeners then see the result. The scanner goes first, so
     // the others see a scan that has just finished.
     scanner_.process();

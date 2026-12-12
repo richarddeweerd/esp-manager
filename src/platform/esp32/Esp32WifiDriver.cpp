@@ -147,7 +147,12 @@ void Esp32WifiDriver::disconnect()
     stationWanted_ = false;
     if (started_)
     {
-        WiFi.disconnect();
+        // With Wi-Fi already off (a second disconnect(), as before a restart after a Factory
+        // Reset), WiFi.disconnect() would log ESP_ERR_WIFI_NOT_INIT.
+        if (WiFi.getMode() & WIFI_STA)
+        {
+            WiFi.disconnect();
+        }
         applyMode();
     }
 }
