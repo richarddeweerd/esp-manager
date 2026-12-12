@@ -6,7 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Fixed
 
-- In the half second between a Factory Reset and its restart, the Provisioning Portal no longer starts its access point because it finds no Saved Network (ESP-IDF logged `wifi_init_default: netstack cb reg failed`). While a restart is pending, `process()` only answers requests and delivers events (#67).
+- In the half second between a Factory Reset and its restart, the Provisioning Portal no longer starts its access point because it finds no Saved Network (ESP-IDF logged `wifi_init_default: netstack cb reg failed`). While a restart is pending, `process()` only answers requests and delivers events (#67). The ESP32 driver also no longer calls `WiFi.disconnect()` when Wi-Fi is already off, which logged `ESP_ERR_WIFI_NOT_INIT` just before that restart.
 
 ## [0.11.0] - 2026-12-09
 
