@@ -4,7 +4,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
-## [1.0.0] - 2026-12-09
+## [1.0.0] - 2026-12-12
 
 The first stable release: the public API described in the README's *Versioning* now follows semantic versioning. The library is also in the Arduino Library Manager, as EspManager32. The only code change since 0.11.0 is the fix below, found on a real device.
 
