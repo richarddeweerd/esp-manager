@@ -493,4 +493,16 @@ EspManager& EspManager::onUpdateFailed(std::function<void(const UpdateError&)> l
     return *this;
 }
 
+EspManager& EspManager::onUpdateStarting(std::function<void(UpdateActivity)> listener)
+{
+    events_.updateStarting.add(std::move(listener));
+    return *this;
+}
+
+EspManager& EspManager::onUpdateEnded(std::function<void(UpdateActivity)> listener)
+{
+    events_.updateEnded.add(std::move(listener));
+    return *this;
+}
+
 }  // namespace espmgr

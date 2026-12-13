@@ -224,6 +224,13 @@ public:
     EspManager& onUpdateCompleted(std::function<void(const UpdateInfo&)> listener);
     // A check or install failed, or new firmware was rolled back (US17.10.5).
     EspManager& onUpdateFailed(std::function<void(const UpdateError&)> listener);
+    // A connection to the Update Server is about to open, for a check or a download. With a
+    // listener, the check or download waits for the next process(), so the listener can first
+    // pause the sketch's own TLS connections to free memory; the memory check comes after it.
+    EspManager& onUpdateStarting(std::function<void(UpdateActivity)> listener);
+    // The connection onUpdateStarting announced is closed, whatever the outcome; raised after
+    // that outcome's own event (onUpdateAvailable, onUpdateFailed, onUpdateCompleted).
+    EspManager& onUpdateEnded(std::function<void(UpdateActivity)> listener);
 
 private:
     friend struct EspManagerTestAccess;

@@ -334,6 +334,12 @@ bool UpdateManager::check()
     {
         return false;
     }
+    if (waitsForListeners())
+    {
+        checkMethod_ = UpdateMethod::Manual;
+        announce(UpdateActivity::Check);
+        return true;
+    }
     if (!memoryForTls("can't check for updates"))
     {
         fail(UpdateErrorCode::LowMemory, "");
@@ -552,10 +558,19 @@ void UpdateManager::process()
         confirmNow();
     }
 
+    if (announcedActivity_ && announcedReady_)
+    {
+        startAnnounced();
+    }
+
     switch (state_)
     {
     case UpdateState::Checking:
     {
+        if (announcedActivity_)
+        {
+            break;
+        }
         const UpdateDriver::Status status = driver_->status();
         if (status.state == UpdateDriver::JobState::Done ||
             status.state == UpdateDriver::JobState::Failed)
@@ -565,7 +580,10 @@ void UpdateManager::process()
         break;
     }
     case UpdateState::Downloading:
-        processDownload(driver_->status());
+        if (!announcedActivity_)
+        {
+            processDownload(driver_->status());
+        }
         break;
     case UpdateState::Receiving:
     {
@@ -617,7 +635,14 @@ void UpdateManager::process()
     if (autoCheck() && configured() && connected && canCheck && nextCheckMs_ != 0 &&
         now >= nextCheckMs_ && !(hooks_.portalActive && hooks_.portalActive()))
     {
-        if (memoryForTls("automatic update check put off a minute"))
+        if (waitsForListeners())
+        {
+            // The memory check comes once the listeners have had their chance to free some.
+            checkMethod_ = UpdateMethod::Automatic;
+            nextCheckMs_ = now + checkInterval();
+            announce(UpdateActivity::Check);
+        }
+        else if (memoryForTls("automatic update check put off a minute"))
         {
             startCheck(UpdateMethod::Automatic);
         }
@@ -637,11 +662,89 @@ UpdateRequest UpdateManager::request(const std::string& url) const
     return request;
 }
 
-void UpdateManager::startCheck(UpdateMethod method)
+bool UpdateManager::waitsForListeners() const
+{
+    return events_.updateStarting.size() > 0;
+}
+
+void UpdateManager::announce(UpdateActivity activity)
+{
+    announcedActivity_ = activity;
+    announcedReady_ = false;
+    stateBeforeAnnounce_ = state_;
+    if (activity == UpdateActivity::Check)
+    {
+        state_ = UpdateState::Checking;
+    }
+    else
+    {
+        state_ = UpdateState::Downloading;
+        percent_ = 0;
+    }
+    activity_ = activity;
+    events_.raiseUpdateStarting(activity, [this] { announcedReady_ = true; });
+}
+
+void UpdateManager::startAnnounced()
+{
+    const UpdateActivity activity = *announcedActivity_;
+    announcedActivity_.reset();
+    announcedReady_ = false;
+    const bool connected = connection_.state() == ConnectionState::Connected;
+    if (activity == UpdateActivity::Check)
+    {
+        state_ = stateBeforeAnnounce_;
+        if (!connected)
+        {
+            log_.info(kTag, "update check dropped: the connection was lost");
+            endActivity();
+            return;
+        }
+        if (!memoryForTls("can't check for updates"))
+        {
+            fail(UpdateErrorCode::LowMemory, "");
+            endActivity();
+            return;
+        }
+        if (!startCheck(checkMethod_))
+        {
+            endActivity();
+        }
+        return;
+    }
+    state_ = UpdateState::Available;
+    if (!connected)
+    {
+        log_.warn(kTag, "download stopped: the connection was lost");
+        failInstall(UpdateErrorCode::DownloadFailed);
+        return;
+    }
+    if (!startDownload())
+    {
+        endActivity();
+    }
+}
+
+void UpdateManager::endActivity()
+{
+    if (activity_)
+    {
+        const UpdateActivity activity = *activity_;
+        activity_.reset();
+        events_.raiseUpdateEnded(activity);
+    }
+}
+
+bool UpdateManager::startCheck(UpdateMethod method)
 {
     if (!driver_->fetch(request(manifestUrl()), Manifest::kMaxSize))
     {
-        return;
+        return false;
+    }
+    if (!activity_)
+    {
+        activity_ = UpdateActivity::Check;
+        events_.raiseUpdateStarting(UpdateActivity::Check);
     }
     log_.info(kTag, "checking %s", withoutQuery(manifestUrl()).c_str());
     checkMethod_ = method;
@@ -652,9 +755,16 @@ void UpdateManager::startCheck(UpdateMethod method)
     {
         nextCheckMs_ = clock_.nowMs() + checkInterval();
     }
+    return true;
 }
 
 void UpdateManager::finishCheck(const UpdateDriver::Status& status)
+{
+    judgeCheck(status);
+    endActivity();
+}
+
+void UpdateManager::judgeCheck(const UpdateDriver::Status& status)
 {
     // Unless the Manifest offers an update, what was available before is gone.
     const UpdateInfo previous = available_;
@@ -871,6 +981,16 @@ bool UpdateManager::startInstall(UpdateMethod method)
         failInstall(UpdateErrorCode::NoSpace);
         return false;
     }
+    if (waitsForListeners())
+    {
+        announce(UpdateActivity::Download);
+        return true;
+    }
+    return startDownload();
+}
+
+bool UpdateManager::startDownload()
+{
     if (!memoryForTls("refusing to install"))
     {
         failInstall(UpdateErrorCode::LowMemory);
@@ -879,6 +999,11 @@ bool UpdateManager::startInstall(UpdateMethod method)
     if (!driver_->download(request(imageUrl_), available_.size))
     {
         return false;
+    }
+    if (!activity_)
+    {
+        activity_ = UpdateActivity::Download;
+        events_.raiseUpdateStarting(UpdateActivity::Download);
     }
     log_.info(kTag, "downloading %s from %s", available_.version.c_str(),
               withoutQuery(imageUrl_).c_str());
@@ -972,6 +1097,7 @@ void UpdateManager::finishInstall()
     saveRecord();
     log_.info(kTag, "installed %s", available_.version.c_str());
     events_.raiseUpdateCompleted(available_);
+    endActivity();
     installedPending_ = available_.version;
     if (restartAfterInstall_)
     {
@@ -1236,6 +1362,7 @@ void UpdateManager::failInstall(UpdateErrorCode code)
     }
     percent_ = 0;
     fail(code, version);
+    endActivity();
 }
 
 void UpdateManager::confirmNow()
