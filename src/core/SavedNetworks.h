@@ -4,6 +4,7 @@
 #include "core/Logger.h"
 #include "core/SavedNetwork.h"
 #include "core/SavedNetworkStore.h"
+#include "core/StringArg.h"
 
 #include <cstddef>
 #include <string>
@@ -47,18 +48,18 @@ public:
     }
 
     // Saves a network that uses DHCP. An empty password means an open network.
-    bool save(const std::string& ssid, const std::string& password);
+    bool save(const StringArg& ssid, const StringArg& password);
     // A new SSID goes to the top of the list; a network already saved under the same SSID is
     // updated in its place. `priority` is ignored. Returns false if the network isn't valid,
     // the list is full, or it couldn't be stored.
     bool save(const SavedNetwork& network);
 
     // Forgets the network with this SSID. Returns false if there is none or storing failed.
-    bool remove(const std::string& ssid);
+    bool remove(const StringArg& ssid);
 
     // Moves the network with this SSID to `position` (0 is the top), shifting the others.
     // Returns false if there is no such network, `position` is past the end, or storing failed.
-    bool move(const std::string& ssid, size_t position);
+    bool move(const StringArg& ssid, size_t position);
 
     // Removes every Saved Network.
     bool clear();
@@ -74,7 +75,7 @@ public:
         return networks_.size() >= max_;
     }
 
-    bool contains(const std::string& ssid) const;
+    bool contains(const StringArg& ssid) const;
 
     // Copies, in the order they are tried. They include the passwords; never log them.
     std::vector<SavedNetwork> list() const

@@ -115,6 +115,8 @@ To start over, see [Resets](#resets-and-restart), or the [Button example](exampl
 
 Calls on `esp` live in the `EspManager` class (`src/EspManager.h`); everything else is in `namespace espmgr`. The settings described below are made before `esp.begin()` unless it says otherwise.
 
+Text parameters take an Arduino `String`, a `std::string`, a string literal or `F("…")`, so `esp.setHostname(name)` works with whichever `name` is. Text that EspManager hands back, such as `esp.hostname()`, a Setting's value or an event's SSID, is a `std::string`; `String(esp.hostname().c_str())` makes a `String` of it.
+
 ### Connecting
 
 `begin()` loads the Saved Networks and returns at once; connecting happens in `process()`. The connection state, `esp.state()`, is one of:

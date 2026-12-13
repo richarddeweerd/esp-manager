@@ -5,7 +5,7 @@
 namespace espmgr
 {
 
-SettingsSection& Settings::section(const std::string& title)
+SettingsSection& Settings::section(const StringArg& title)
 {
     for (SettingsSection& section : sections_)
     {
@@ -61,65 +61,65 @@ T& Settings::declare(SettingsSection& section, const std::string& key, const std
     return result;
 }
 
-TextSetting& SettingsSection::addText(const std::string& key, const std::string& label,
-                                      const std::string& defaultValue)
+TextSetting& SettingsSection::addText(const StringArg& key, const StringArg& label,
+                                      const StringArg& defaultValue)
 {
     return owner_.declare<TextSetting>(*this, key, label, defaultValue);
 }
 
-PasswordSetting& SettingsSection::addPassword(const std::string& key, const std::string& label)
+PasswordSetting& SettingsSection::addPassword(const StringArg& key, const StringArg& label)
 {
     return owner_.declare<PasswordSetting>(*this, key, label);
 }
 
-NumberSetting& SettingsSection::addNumber(const std::string& key, const std::string& label,
+NumberSetting& SettingsSection::addNumber(const StringArg& key, const StringArg& label,
                                           int32_t defaultValue)
 {
     return owner_.declare<NumberSetting>(*this, key, label, defaultValue);
 }
 
-CheckboxSetting& SettingsSection::addCheckbox(const std::string& key, const std::string& label,
+CheckboxSetting& SettingsSection::addCheckbox(const StringArg& key, const StringArg& label,
                                               bool defaultValue)
 {
     return owner_.declare<CheckboxSetting>(*this, key, label, defaultValue);
 }
 
-SelectSetting& SettingsSection::addSelect(const std::string& key, const std::string& label,
-                                          const std::string& defaultValue)
+SelectSetting& SettingsSection::addSelect(const StringArg& key, const StringArg& label,
+                                          const StringArg& defaultValue)
 {
     return owner_.declare<SelectSetting>(*this, key, label, defaultValue);
 }
 
-TextSetting& Settings::addText(const std::string& key, const std::string& label,
-                               const std::string& defaultValue)
+TextSetting& Settings::addText(const StringArg& key, const StringArg& label,
+                               const StringArg& defaultValue)
 {
     return section({}).addText(key, label, defaultValue);
 }
 
-PasswordSetting& Settings::addPassword(const std::string& key, const std::string& label)
+PasswordSetting& Settings::addPassword(const StringArg& key, const StringArg& label)
 {
     return section({}).addPassword(key, label);
 }
 
-NumberSetting& Settings::addNumber(const std::string& key, const std::string& label,
+NumberSetting& Settings::addNumber(const StringArg& key, const StringArg& label,
                                    int32_t defaultValue)
 {
     return section({}).addNumber(key, label, defaultValue);
 }
 
-CheckboxSetting& Settings::addCheckbox(const std::string& key, const std::string& label,
+CheckboxSetting& Settings::addCheckbox(const StringArg& key, const StringArg& label,
                                        bool defaultValue)
 {
     return section({}).addCheckbox(key, label, defaultValue);
 }
 
-SelectSetting& Settings::addSelect(const std::string& key, const std::string& label,
-                                   const std::string& defaultValue)
+SelectSetting& Settings::addSelect(const StringArg& key, const StringArg& label,
+                                   const StringArg& defaultValue)
 {
     return section({}).addSelect(key, label, defaultValue);
 }
 
-std::string Settings::text(const std::string& key) const
+std::string Settings::text(const StringArg& key) const
 {
     const Setting* const setting = find(key);
     if (setting == nullptr || setting->type() == Setting::Type::Number ||
@@ -131,7 +131,7 @@ std::string Settings::text(const std::string& key) const
     return setting->rawText();
 }
 
-int32_t Settings::number(const std::string& key) const
+int32_t Settings::number(const StringArg& key) const
 {
     const Setting* const setting = find(key);
     if (setting == nullptr || setting->type() != Setting::Type::Number)
@@ -142,7 +142,7 @@ int32_t Settings::number(const std::string& key) const
     return static_cast<const NumberSetting*>(setting)->value();
 }
 
-bool Settings::checkbox(const std::string& key) const
+bool Settings::checkbox(const StringArg& key) const
 {
     const Setting* const setting = find(key);
     if (setting == nullptr || setting->type() != Setting::Type::Checkbox)
@@ -153,7 +153,7 @@ bool Settings::checkbox(const std::string& key) const
     return static_cast<const CheckboxSetting*>(setting)->value();
 }
 
-Setting* Settings::find(const std::string& key) const
+Setting* Settings::find(const StringArg& key) const
 {
     for (const std::unique_ptr<Setting>& setting : settings_)
     {

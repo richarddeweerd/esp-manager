@@ -8,6 +8,7 @@
 #include "core/Manifest.h"
 #include "core/Settings.h"
 #include "core/Storage.h"
+#include "core/StringArg.h"
 #include "core/System.h"
 #include "core/UpdateDriver.h"
 #include "core/UpdateTypes.h"
@@ -104,13 +105,13 @@ public:
     // "https://updates.example.com/thermostat/". The Manifest is "<server><channel>.json"; a
     // missing "/" at the end is added. HTTPS only, at most 256 characters; a refused URL changes
     // nothing, is logged at Error and returns false.
-    bool setServer(const std::string& url);
+    bool setServer(const StringArg& url);
     const std::string& server() const
     {
         return server_;
     }
     // The Update Channel, "stable" by default: 1 to 32 letters, digits, "-" or "_".
-    bool setChannel(const std::string& channel);
+    bool setChannel(const StringArg& channel);
     // The channel in use: the Owner's, or else the Developer's.
     std::string channel() const;
     // The URL of the Manifest; empty while no server is set.
@@ -132,7 +133,7 @@ public:
     UpdateManager& setRootCa(const char* pem);
     // Sends this header with every request, such as an Authorization token. At most 4; copied.
     // The value is never logged or shown. Returns false for a fifth or an empty name.
-    bool addHeader(const std::string& name, const std::string& value);
+    bool addHeader(const StringArg& name, const StringArg& value);
 
     // Checks automatically: about a minute after connecting, then every interval. Off by
     // default.

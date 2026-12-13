@@ -174,7 +174,7 @@ DeviceStatus EspManager::status() const
     return status;
 }
 
-void EspManager::setFirmwareVersion(const std::string& version)
+void EspManager::setFirmwareVersion(const StringArg& version)
 {
     firmwareVersion_ = version;
 }
@@ -210,7 +210,7 @@ std::string EspManager::hostname() const
                              : hostname_;
 }
 
-bool EspManager::setHostname(const std::string& hostname)
+bool EspManager::setHostname(const StringArg& hostname)
 {
     if (!isValidHostname(hostname))
     {
@@ -225,7 +225,7 @@ bool EspManager::setHostname(const std::string& hostname)
     return true;
 }
 
-bool EspManager::setNamePrefix(const std::string& prefix)
+bool EspManager::setNamePrefix(const StringArg& prefix)
 {
     if (!isValidNamePrefix(prefix))
     {

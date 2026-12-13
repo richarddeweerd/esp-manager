@@ -34,7 +34,7 @@ const char* code(FailureReason reason)
 
 }  // namespace
 
-bool ProvisioningPortal::setSsid(const std::string& ssid)
+bool ProvisioningPortal::setSsid(const StringArg& ssid)
 {
     if (ssid.size() > kMaxSsidLength)
     {
@@ -51,7 +51,7 @@ std::string ProvisioningPortal::ssid() const
     return ssid_.empty() ? deviceName_() : ssid_;
 }
 
-bool ProvisioningPortal::setPassword(const std::string& password)
+bool ProvisioningPortal::setPassword(const StringArg& password)
 {
     if (!password.empty() && !isValidPassword(password))
     {
@@ -623,7 +623,7 @@ uint8_t ProvisioningPortal::chooseChannel(const std::vector<SavedNetwork>& netwo
     return strongest != nullptr ? strongest->channel : kDefaultChannel;
 }
 
-bool ProvisioningPortal::isValidPassword(const std::string& password)
+bool ProvisioningPortal::isValidPassword(const StringArg& password)
 {
     if (password.size() < 8 || password.size() > 63)
     {

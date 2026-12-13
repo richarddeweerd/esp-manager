@@ -99,7 +99,7 @@ bool NetworkTime::validName(const std::string& name, const char* what) const
     return true;
 }
 
-bool NetworkTime::setServer(const std::string& name)
+bool NetworkTime::setServer(const StringArg& name)
 {
     if (!validName(name, "a time server"))
     {
@@ -113,7 +113,7 @@ bool NetworkTime::setServer(const std::string& name)
     return true;
 }
 
-bool NetworkTime::addFallbackServer(const std::string& name)
+bool NetworkTime::addFallbackServer(const StringArg& name)
 {
     if (!validName(name, "a time server"))
     {
@@ -151,7 +151,7 @@ NetworkTime& NetworkTime::useDhcpServer(bool use)
     return *this;
 }
 
-bool NetworkTime::setTimezone(const std::string& posix)
+bool NetworkTime::setTimezone(const StringArg& posix)
 {
     if (!printable(posix, kMaxNameLength, ' '))
     {

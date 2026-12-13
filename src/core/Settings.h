@@ -4,6 +4,7 @@
 #include "core/Logger.h"
 #include "core/Setting.h"
 #include "core/Storage.h"
+#include "core/StringArg.h"
 
 #include <cstdint>
 #include <deque>
@@ -30,15 +31,15 @@ public:
     SettingsSection& operator=(const SettingsSection&) = delete;
 
     // See Settings for what these do.
-    TextSetting& addText(const std::string& key, const std::string& label,
-                         const std::string& defaultValue = {});
-    PasswordSetting& addPassword(const std::string& key, const std::string& label);
-    NumberSetting& addNumber(const std::string& key, const std::string& label,
+    TextSetting& addText(const StringArg& key, const StringArg& label,
+                         const StringArg& defaultValue = {});
+    PasswordSetting& addPassword(const StringArg& key, const StringArg& label);
+    NumberSetting& addNumber(const StringArg& key, const StringArg& label,
                              int32_t defaultValue = 0);
-    CheckboxSetting& addCheckbox(const std::string& key, const std::string& label,
+    CheckboxSetting& addCheckbox(const StringArg& key, const StringArg& label,
                                  bool defaultValue = false);
-    SelectSetting& addSelect(const std::string& key, const std::string& label,
-                             const std::string& defaultValue = {});
+    SelectSetting& addSelect(const StringArg& key, const StringArg& label,
+                             const StringArg& defaultValue = {});
 
     // Empty for the default Section.
     const std::string& title() const
@@ -97,27 +98,27 @@ public:
     Settings& operator=(const Settings&) = delete;
 
     // The Section with this title, made on first use. An empty title is the default Section.
-    SettingsSection& section(const std::string& title);
+    SettingsSection& section(const StringArg& title);
 
     // Declares a Setting in the default Section.
-    TextSetting& addText(const std::string& key, const std::string& label,
-                         const std::string& defaultValue = {});
-    PasswordSetting& addPassword(const std::string& key, const std::string& label);
-    NumberSetting& addNumber(const std::string& key, const std::string& label,
+    TextSetting& addText(const StringArg& key, const StringArg& label,
+                         const StringArg& defaultValue = {});
+    PasswordSetting& addPassword(const StringArg& key, const StringArg& label);
+    NumberSetting& addNumber(const StringArg& key, const StringArg& label,
                              int32_t defaultValue = 0);
-    CheckboxSetting& addCheckbox(const std::string& key, const std::string& label,
+    CheckboxSetting& addCheckbox(const StringArg& key, const StringArg& label,
                                  bool defaultValue = false);
-    SelectSetting& addSelect(const std::string& key, const std::string& label,
-                             const std::string& defaultValue = {});
+    SelectSetting& addSelect(const StringArg& key, const StringArg& label,
+                             const StringArg& defaultValue = {});
 
     // The current value by key. Empty, 0 or false, with a warning, if there's no such Setting or
     // it's of another type. text() is for text, password and select Settings.
-    std::string text(const std::string& key) const;
-    int32_t number(const std::string& key) const;
-    bool checkbox(const std::string& key) const;
+    std::string text(const StringArg& key) const;
+    int32_t number(const StringArg& key) const;
+    bool checkbox(const StringArg& key) const;
 
     // The Setting with this key, or nullptr.
-    Setting* find(const std::string& key) const;
+    Setting* find(const StringArg& key) const;
 
     // The Sections in the order they were declared.
     const std::deque<SettingsSection>& sections() const

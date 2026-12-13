@@ -34,7 +34,7 @@ ManagementInterface& ManagementInterface::enable()
     return *this;
 }
 
-bool ManagementInterface::setUser(const std::string& user)
+bool ManagementInterface::setUser(const StringArg& user)
 {
     if (user.empty() || user.size() > 32 || !isQuotable(user) ||
         user.find(':') != std::string::npos)
@@ -50,7 +50,7 @@ bool ManagementInterface::setUser(const std::string& user)
     return true;
 }
 
-bool ManagementInterface::setRealm(const std::string& realm)
+bool ManagementInterface::setRealm(const StringArg& realm)
 {
     if (realm.size() > 64 || !isQuotable(realm))
     {
@@ -70,7 +70,7 @@ std::string ManagementInterface::realm() const
     return realm_.empty() ? deviceName_() : realm_;
 }
 
-bool ManagementInterface::setPassword(const std::string& password)
+bool ManagementInterface::setPassword(const StringArg& password)
 {
     if (!isValidPassword(password))
     {
@@ -94,7 +94,7 @@ bool ManagementInterface::hasPassword() const
     return !ha1_.empty();
 }
 
-bool ManagementInterface::isValidPassword(const std::string& password)
+bool ManagementInterface::isValidPassword(const StringArg& password)
 {
     if (password.size() < 8 || password.size() > 63)
     {

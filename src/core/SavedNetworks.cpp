@@ -16,7 +16,7 @@ bool SavedNetworks::setMaxNetworks(size_t max)
     return true;
 }
 
-bool SavedNetworks::save(const std::string& ssid, const std::string& password)
+bool SavedNetworks::save(const StringArg& ssid, const StringArg& password)
 {
     SavedNetwork network;
     network.ssid = ssid;
@@ -56,7 +56,7 @@ bool SavedNetworks::save(const SavedNetwork& network)
     return true;
 }
 
-bool SavedNetworks::remove(const std::string& ssid)
+bool SavedNetworks::remove(const StringArg& ssid)
 {
     const size_t at = find(ssid);
     if (at == networks_.size())
@@ -73,7 +73,7 @@ bool SavedNetworks::remove(const std::string& ssid)
     return true;
 }
 
-bool SavedNetworks::move(const std::string& ssid, size_t position)
+bool SavedNetworks::move(const StringArg& ssid, size_t position)
 {
     const size_t at = find(ssid);
     if (at == networks_.size() || position >= networks_.size())
@@ -111,7 +111,7 @@ bool SavedNetworks::clear()
     return true;
 }
 
-bool SavedNetworks::contains(const std::string& ssid) const
+bool SavedNetworks::contains(const StringArg& ssid) const
 {
     return find(ssid) < networks_.size();
 }
