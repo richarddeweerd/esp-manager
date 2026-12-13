@@ -43,6 +43,7 @@ const S = {
   settingErrors: {},
   sectionIndex: 0,
   settingsNote: "",
+  savingSettings: false,
 };
 
 // How long the page keeps asking for the result while the phone may be off the access point.
@@ -119,9 +120,10 @@ const extra = () => (hasManagement() ? 1 : 0) + wizardSections().length;
 
 // Saves the Settings of a device that already has Saved Networks.
 async function saveSettings() {
+  if (S.savingSettings) return;
   S.settingErrors = {};
-  S.settingsNote = "";
   S.error = "";
+  settingsSaving(S, app.querySelector("[data-act=saveSettings]"));
   try {
     const answer = await postForm("/api/settings", settingFormFields(S, sections()));
     if (answer.ok) {
@@ -132,6 +134,7 @@ async function saveSettings() {
   } catch (error) {
     S.error = STRINGS.errors.unreachable;
   }
+  S.savingSettings = false;
   render();
 }
 
@@ -269,9 +272,8 @@ const screens = {
     const body = sections().map((section) =>
       `<h3>${esc(sectionTitle(section))}</h3>${settingFields(S, section)}`).join("");
     const error = S.error ? `<p class="error">${esc(S.error)}</p>` : "";
-    const note = S.settingsNote ? `<p class="muted">${esc(S.settingsNote)}</p>` : "";
     return [0, `<h2>${esc(STRINGS.settings)}</h2><p class="lead">${esc(STRINGS.settingsLead)}</p>
-      ${body}${error}${note}
+      ${body}${error}${settingsNote(S)}
       <div class="foot"><button class="btn block" data-act="saveSettings">${esc(STRINGS.save)}</button>
         <button class="btn link" data-act="closeSettings">← ${esc(STRINGS.savedNetworks)}</button></div>`];
   },
@@ -637,6 +639,10 @@ app.addEventListener("click", (event) => {
   }
   const action = event.target.closest("[data-act]");
   if (action && actions[action.dataset.act]) actions[action.dataset.act]();
+});
+
+app.addEventListener("input", (event) => {
+  if (event.target.matches("[data-setting]")) hideSettingsNote(S);
 });
 
 app.addEventListener("keydown", (event) => {

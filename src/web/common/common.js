@@ -188,6 +188,26 @@ document.addEventListener("change", (event) => {
   if (row) row.hidden = !zoneHasDst(event.target.value);
 });
 
+// The "Saved." note under the Settings. It goes as soon as a Setting is changed again, and while
+// saving, when the Save button says so; that way every save shows it anew.
+const settingsNote = (form) =>
+  form.settingsNote ? `<p class="muted" data-settings-note>${esc(form.settingsNote)}</p>` : "";
+
+function hideSettingsNote(form) {
+  form.settingsNote = "";
+  for (const note of document.querySelectorAll("[data-settings-note]")) note.remove();
+}
+
+// Shows on the Save button that a save is on its way, and keeps it from being pressed twice.
+function settingsSaving(form, button) {
+  form.savingSettings = true;
+  hideSettingsNote(form);
+  if (button) {
+    button.disabled = true;
+    button.textContent = STRINGS.saving;
+  }
+}
+
 // The form fields for the Settings in these Sections.
 function settingFormFields(form, list) {
   const fields = {};
