@@ -4,6 +4,7 @@
 #include "core/Events.h"
 #include "core/Logger.h"
 #include "core/Settings.h"
+#include "core/StringArg.h"
 #include "core/TimeDriver.h"
 #include "core/WifiConnection.h"
 
@@ -64,11 +65,11 @@ public:
     // Replaces the first server ("pool.ntp.org" by default). A name is 1 to 64 printable
     // characters without spaces; a refused one changes nothing, is logged at Error and returns
     // false.
-    bool setServer(const std::string& name);
+    bool setServer(const StringArg& name);
     // Adds a server to try when the ones before it don't answer. The first call replaces the
     // default fallbacks ("time.google.com", "time.cloudflare.com"). There are three servers at
     // most, which the platform allows; a fourth is refused like an invalid name.
-    bool addFallbackServer(const std::string& name);
+    bool addFallbackServer(const StringArg& name);
     const std::vector<std::string>& servers() const
     {
         return servers_;
@@ -81,7 +82,7 @@ public:
     // (Amsterdam). "UTC0" by default. Copied and applied at once, also while Network Time is
     // off. 1 to 64 printable characters; a refused one changes nothing, is logged at Error and
     // returns false. The string isn't checked further: one the C library can't read gives UTC.
-    bool setTimezone(const std::string& posix);
+    bool setTimezone(const StringArg& posix);
     // The POSIX string in use: the Owner's, or else the Developer's.
     std::string timezone() const;
 

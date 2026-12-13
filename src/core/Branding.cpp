@@ -40,7 +40,7 @@ const char* toString(Theme theme)
     return "auto";
 }
 
-bool Branding::setTitle(const std::string& title)
+bool Branding::setTitle(const StringArg& title)
 {
     if (title.size() > kMaxTitleLength)
     {

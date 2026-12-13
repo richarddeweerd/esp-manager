@@ -48,7 +48,7 @@ UpdateManager::UpdateManager(Clock& clock, System& system, Storage& storage, Set
 {
 }
 
-bool UpdateManager::setServer(const std::string& url)
+bool UpdateManager::setServer(const StringArg& url)
 {
     const bool https = url.rfind("https://", 0) == 0 && url.size() > 8 && url[8] != '/';
     if (!https || url.size() > kMaxUrlLength || !printableWithoutSpaces(url))
@@ -67,7 +67,7 @@ bool UpdateManager::setServer(const std::string& url)
     return true;
 }
 
-bool UpdateManager::setChannel(const std::string& channel)
+bool UpdateManager::setChannel(const StringArg& channel)
 {
     if (!validChannel(channel))
     {
@@ -209,7 +209,7 @@ UpdateManager& UpdateManager::setRootCa(const char* pem)
     return *this;
 }
 
-bool UpdateManager::addHeader(const std::string& name, const std::string& value)
+bool UpdateManager::addHeader(const StringArg& name, const StringArg& value)
 {
     bool ok = !name.empty() && printableWithoutSpaces(name) && name.find(':') == std::string::npos;
     for (const char c : value)

@@ -7,6 +7,7 @@ All notable changes to this project are documented here. The format follows [Kee
 ### Added
 
 - `esp.onUpdateStarting()` and `esp.onUpdateEnded()`, with an `UpdateActivity` of `Check` or `Download`, around each connection to the Update Server, so a sketch can pause its own TLS connections (MQTT, say) to leave memory for the update. With an `onUpdateStarting()` listener, the check or download starts on the next `process()`, after the listeners, and its memory test comes then; when it is still short, the check or download fails with `LowMemory` (an automatic check too, then waiting for the next interval) and `onUpdateEnded()` follows. Sketches without such a listener behave as before (#65).
+- Every text parameter of the public API takes an Arduino `String` (or anything else with `c_str()`) and `F("…")` as well as a `std::string` or a string literal: `setHostname()`, `networks().save()`, `settings().addText()`, a text Setting's `set()`, `updates().setServer()`, `portal().setPassword()` and the others. Returned text stays `std::string`.
 
 ## [1.0.0] - 2026-12-12
 

@@ -12,6 +12,7 @@
 #include "core/SavedNetworksApi.h"
 #include "core/Settings.h"
 #include "core/SettingsApi.h"
+#include "core/StringArg.h"
 #include "core/WebRoutes.h"
 #include "core/WifiConnection.h"
 #include "core/WifiDriver.h"
@@ -87,13 +88,13 @@ public:
     // The access point's network name; the device name (such as "esp-abcdef") by default.
     // It must be 1 to 32 bytes, or empty for the default; returns false, changing nothing,
     // otherwise. Takes effect the next time the portal opens.
-    bool setSsid(const std::string& ssid);
+    bool setSsid(const StringArg& ssid);
     std::string ssid() const;
 
     // Protects the access point with WPA2. Empty (the default) leaves it open; otherwise it must
     // be 8 to 63 printable ASCII characters, and false is returned, changing nothing, if not.
     // Takes effect the next time the portal opens.
-    bool setPassword(const std::string& password);
+    bool setPassword(const StringArg& password);
 
     // Closes the portal after this long without a request from the Owner; 0 keeps it open.
     // 10 minutes by default.
@@ -130,7 +131,7 @@ public:
     static uint8_t chooseChannel(const std::vector<SavedNetwork>& networks,
                                  const std::vector<ScanResult>& scan);
 
-    static bool isValidPassword(const std::string& password);
+    static bool isValidPassword(const StringArg& password);
 
 private:
     friend class EspManager;

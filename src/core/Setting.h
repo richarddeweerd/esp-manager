@@ -1,10 +1,13 @@
 #pragma once
 
+#include "core/StringArg.h"
+
 #include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <limits>
 #include <string>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -232,7 +235,10 @@ public:
         return self();
     }
 
-    Check check(const T& value) const
+    // Text Settings take a value as a StringArg, so a sketch can pass an Arduino String too.
+    using Value = std::conditional_t<std::is_same_v<T, std::string>, StringArg, T>;
+
+    Check check(const Value& value) const
     {
         if (required_ && detail::hasNoValue(value))
         {
@@ -244,7 +250,7 @@ public:
     // Checks and stores the value, and reports it to onSettingChanged listeners from process().
     // False if it was refused or couldn't be stored, or begin() hasn't been called, changing
     // nothing.
-    bool set(const T& value)
+    bool set(const Value& value)
     {
         if (!canChange() || !check(value).ok())
         {
@@ -579,7 +585,7 @@ public:
     }
 
     // Adds an option, shown in this order. An empty or repeated value is ignored.
-    SelectSetting& option(const std::string& value, const std::string& label);
+    SelectSetting& option(const StringArg& value, const StringArg& label);
 
     const std::vector<Option>& options() const
     {

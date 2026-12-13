@@ -9,6 +9,7 @@
 #include "core/SavedNetworksApi.h"
 #include "core/SettingsApi.h"
 #include "core/Storage.h"
+#include "core/StringArg.h"
 #include "core/WebRoutes.h"
 #include "core/WifiConnection.h"
 
@@ -86,7 +87,7 @@ public:
 
     // The user name for logging in; "admin" by default. 1 to 32 characters, without '"', '\'
     // or ':'; returns false, changing nothing, otherwise.
-    bool setUser(const std::string& user);
+    bool setUser(const StringArg& user);
     std::string user() const
     {
         return user_;
@@ -94,19 +95,19 @@ public:
 
     // The realm the browser shows when it asks for the password; the hostname by default.
     // At most 64 characters, without '"' or '\'; returns false, changing nothing, otherwise.
-    bool setRealm(const std::string& realm);
+    bool setRealm(const StringArg& realm);
     std::string realm() const;
 
     // Stores a new password, for an Owner who enters it some other way than the Provisioning
     // Portal (over serial or Bluetooth, say). Never hard-code a password in the firmware: every
     // device would share it. Returns false if it isn't valid or couldn't be stored. Call it
     // after setUser() and setRealm(), since the stored hash depends on both.
-    bool setPassword(const std::string& password);
+    bool setPassword(const StringArg& password);
     // True once a password is stored for the current user and realm.
     bool hasPassword() const;
 
     // 8 to 63 printable ASCII characters.
-    static bool isValidPassword(const std::string& password);
+    static bool isValidPassword(const StringArg& password);
 
     using RouteHandler = std::function<void(const HttpRequest&, HttpServer&)>;
 

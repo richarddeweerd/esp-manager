@@ -2,6 +2,7 @@
 
 #include "core/HttpServer.h"
 #include "core/Logger.h"
+#include "core/StringArg.h"
 #include "core/WebRoutes.h"
 
 #include <cstddef>
@@ -52,7 +53,7 @@ public:
     // tab title; the built-in headings become subtitles. Copied. At most 64 bytes without control
     // characters; an empty title goes back to none. A refused title changes nothing, is logged at
     // Error, and returns false.
-    bool setTitle(const std::string& title);
+    bool setTitle(const StringArg& title);
     const std::string& title() const
     {
         return title_;

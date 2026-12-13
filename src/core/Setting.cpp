@@ -309,7 +309,7 @@ Setting::Problem CheckboxSetting::parse(const std::string& text, bool& value) co
     return Problem::None;
 }
 
-SelectSetting& SelectSetting::option(const std::string& value, const std::string& label)
+SelectSetting& SelectSetting::option(const StringArg& value, const StringArg& label)
 {
     const bool repeated = std::any_of(options_.begin(), options_.end(),
                                       [&value](const Option& o) { return o.value == value; });

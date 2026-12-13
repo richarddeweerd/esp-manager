@@ -17,6 +17,7 @@
 #include "core/SavedNetworksApi.h"
 #include "core/Settings.h"
 #include "core/SettingsApi.h"
+#include "core/StringArg.h"
 #include "core/UpdateManager.h"
 #include "core/WebRoutes.h"
 #include "core/WifiConnection.h"
@@ -73,7 +74,7 @@ public:
     DeviceStatus status() const;
 
     // Your sketch's version, shown on the status pages, such as "1.4.2". Empty by default.
-    void setFirmwareVersion(const std::string& version);
+    void setFirmwareVersion(const StringArg& version);
 
     // Where the Wi-Fi connection stands: Idle, Connecting, Connected or Waiting (to retry).
     ConnectionState state() const;
@@ -102,10 +103,10 @@ public:
     std::string hostname() const;
     // Uses `hostname` instead of the default. It must be 1 to 31 letters, digits and hyphens, not
     // starting or ending with a hyphen; returns false, changing nothing, otherwise.
-    bool setHostname(const std::string& hostname);
+    bool setHostname(const StringArg& hostname);
     // Changes the default name's prefix ("esp"), which the Provisioning Portal's network name
     // will use too. Returns false, changing nothing, if the resulting name isn't valid.
-    bool setNamePrefix(const std::string& prefix);
+    bool setNamePrefix(const StringArg& prefix);
 
     // Opens the Provisioning Portal, also when there are Saved Networks, for example from the
     // Developer's own button. It opens by itself only when there's no Saved Network. Returns at
