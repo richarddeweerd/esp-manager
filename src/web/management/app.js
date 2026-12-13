@@ -34,6 +34,7 @@ const S = {
   settingsLoaded: false,
   settingsError: "",
   settingsNote: "",
+  savingSettings: false,
   // Synchronise now: "", "busy", "started" or "failed".
   syncState: "",
   // The Updates tab: GET /api/updates, the request running ("", "check" or "install"), why one
@@ -298,10 +299,11 @@ async function loadSettings() {
 }
 
 async function saveSettings() {
+  if (S.savingSettings) return;
   readSettingFields(S, app);
   S.settingErrors = {};
   S.settingsError = "";
-  S.settingsNote = "";
+  settingsSaving(S, app.querySelector("[data-save-settings]"));
   try {
     const answer = await postForm("/api/settings", settingFormFields(S, S.settings.sections));
     if (answer.ok) {
@@ -312,6 +314,7 @@ async function saveSettings() {
   } catch (error) {
     S.settingsError = STRINGS.errors.unreachableManagement;
   }
+  S.savingSettings = false;
   render();
 }
 
@@ -570,8 +573,7 @@ const tabs = {
     const body = S.settings.sections.map((section) =>
       `<h3>${esc(sectionTitle(section))}</h3>${settingFields(S, section)}`).join("");
     const error = S.settingsError ? `<p class="error">${esc(S.settingsError)}</p>` : "";
-    const note = S.settingsNote ? `<p class="muted">${esc(S.settingsNote)}</p>` : "";
-    return `<p class="lead">${esc(STRINGS.settingsLead)}${badge}</p>${body}${error}${note}
+    return `<p class="lead">${esc(STRINGS.settingsLead)}${badge}</p>${body}${error}${settingsNote(S)}
       <div class="foot"><button class="btn block" data-save-settings="1">${esc(STRINGS.save)}</button></div>`;
   },
 
@@ -861,6 +863,10 @@ app.addEventListener("change", async (event) => {
     S.fileSheet = sheet;
     render();
   }
+});
+
+app.addEventListener("input", (event) => {
+  if (event.target.matches("[data-setting]")) hideSettingsNote(S);
 });
 
 app.addEventListener("keydown", (event) => {

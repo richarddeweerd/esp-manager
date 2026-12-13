@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Fixed
+
+- Saving Settings a second time on the same page looked like nothing happened: the "Saved." note from the first save stayed. It now goes as soon as a Setting is changed and while saving, when the button says "Saving…", and comes back once the save is done. In the Management Interface and the Provisioning Portal.
+
 ### Added
 
 - `esp.onUpdateStarting()` and `esp.onUpdateEnded()`, with an `UpdateActivity` of `Check` or `Download`, around each connection to the Update Server, so a sketch can pause its own TLS connections (MQTT, say) to leave memory for the update. With an `onUpdateStarting()` listener, the check or download starts on the next `process()`, after the listeners, and its memory test comes then; when it is still short, the check or download fails with `LowMemory` (an automatic check too, then waiting for the next interval) and `onUpdateEnded()` follows. Sketches without such a listener behave as before (#65).

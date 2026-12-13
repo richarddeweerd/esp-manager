@@ -147,6 +147,7 @@
   "addNetwork": "Add a network",
   "addNetworkLead": "The device saves it without testing it, so check the name and password. It's used when no network above it is in range.",
   "save": "Save",
+  "saving": "Saving…",
   "moveUp": "Move up",
   "moveDown": "Move down",
   "remove": "Remove",
