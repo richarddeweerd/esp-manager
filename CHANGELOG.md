@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+
+- `esp.onUpdateStarting()` and `esp.onUpdateEnded()`, with an `UpdateActivity` of `Check` or `Download`, around each connection to the Update Server, so a sketch can pause its own TLS connections (MQTT, say) to leave memory for the update. With an `onUpdateStarting()` listener, the check or download starts on the next `process()`, after the listeners, and its memory test comes then; when it is still short, the check or download fails with `LowMemory` (an automatic check too, then waiting for the next interval) and `onUpdateEnded()` follows. Sketches without such a listener behave as before (#65).
+
 ## [1.0.0] - 2026-12-12
 
 The first stable release: the public API described in the README's *Versioning* now follows semantic versioning. The library is also in the Arduino Library Manager, as EspManager32. The only code change since 0.11.0 is the fix below, found on a real device.

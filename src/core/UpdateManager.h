@@ -289,14 +289,26 @@ private:
     UpdateRequest request(const std::string& url) const;
     // Applies the version rules of ADR 0009 and 0011 to `manifest`, logging why not.
     Offer judge(const Manifest& manifest) const;
-    void startCheck(UpdateMethod method);
+    // Whether a check or download waits a process() for its onUpdateStarting listeners.
+    bool waitsForListeners() const;
+    // Raises onUpdateStarting for `activity`, which then waits for its listeners.
+    void announce(UpdateActivity activity);
+    // Starts the check or download announce() put off, once its listeners have run.
+    void startAnnounced();
+    // Raises onUpdateEnded for the activity whose connection opened, if one did.
+    void endActivity();
+    // Opens the connection for a check; false if the driver can't start one.
+    bool startCheck(UpdateMethod method);
     void finishCheck(const UpdateDriver::Status& status);
+    void judgeCheck(const UpdateDriver::Status& status);
     // Whether the Manifest's manifestSignature signs its statement for the device's channel;
     // raises Unsigned or SignatureInvalid if not.
     bool signatureValid(const Manifest& manifest);
     // Whether the install condition allows an install now; if not, `reason` says why.
     bool installAllowed(std::string& reason) const;
     bool startInstall(UpdateMethod method);
+    // The memory check and the download itself, after startInstall()'s other checks.
+    bool startDownload();
     void processDownload(const UpdateDriver::Status& status);
     // POST /api/updates/upload: checks the Manifest fields, then has the driver wait for the
     // image.
@@ -364,6 +376,14 @@ private:
     std::string imageUrl_;
     // The last version onUpdateAvailable was raised for, so it's raised once per version.
     std::string announced_;
+    // A check or download announced with onUpdateStarting, waiting for its listeners
+    // (`announcedReady_`) before it starts; state_ is already Checking or Downloading.
+    std::optional<UpdateActivity> announcedActivity_;
+    bool announcedReady_ = false;
+    // What state_ goes back to if an announced check doesn't start.
+    UpdateState stateBeforeAnnounce_ = UpdateState::Idle;
+    // The activity whose connection is open, or was until its outcome; onUpdateEnded is due.
+    std::optional<UpdateActivity> activity_;
     // An automatic install was tried for this check's result; the next check clears it.
     bool autoInstallTried_ = false;
     uint8_t percent_ = 0;

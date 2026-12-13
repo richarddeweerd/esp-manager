@@ -101,6 +101,18 @@ const char* toString(UpdateMethod method)
     return "manual";
 }
 
+const char* toString(UpdateActivity activity)
+{
+    switch (activity)
+    {
+    case UpdateActivity::Check:
+        return "check";
+    case UpdateActivity::Download:
+        return "download";
+    }
+    return "check";
+}
+
 bool tlsOutOfMemory(int code)
 {
     const unsigned magnitude = static_cast<unsigned>(code < 0 ? -code : code);

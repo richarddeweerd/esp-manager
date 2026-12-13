@@ -86,6 +86,24 @@ void Events::raiseUpdateFailed(UpdateError error)
     pending_.push_back([this, error = std::move(error)] { updateFailed.call(error); });
 }
 
+void Events::raiseUpdateStarting(UpdateActivity activity, std::function<void()> afterListeners)
+{
+    pending_.push_back(
+        [this, activity, afterListeners = std::move(afterListeners)]
+        {
+            updateStarting.call(activity);
+            if (afterListeners)
+            {
+                afterListeners();
+            }
+        });
+}
+
+void Events::raiseUpdateEnded(UpdateActivity activity)
+{
+    pending_.push_back([this, activity] { updateEnded.call(activity); });
+}
+
 void Events::deliver()
 {
     if (delivering_)

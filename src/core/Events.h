@@ -117,6 +117,8 @@ public:
     Listeners<const UpdateProgress&> updateProgress;
     Listeners<const UpdateInfo&> updateCompleted;
     Listeners<const UpdateError&> updateFailed;
+    Listeners<UpdateActivity> updateStarting;
+    Listeners<UpdateActivity> updateEnded;
 
     void raiseConnected(ConnectedInfo info);
     void raiseDisconnected(FailureReason reason);
@@ -135,6 +137,9 @@ public:
     void raiseUpdateProgress(UpdateProgress progress);
     void raiseUpdateCompleted(UpdateInfo info);
     void raiseUpdateFailed(UpdateError error);
+    // `afterListeners`, if set, is called once the listeners have run.
+    void raiseUpdateStarting(UpdateActivity activity, std::function<void()> afterListeners = {});
+    void raiseUpdateEnded(UpdateActivity activity);
 
     // Calls the listeners of every queued event in the order raised, including events the
     // listeners raise meanwhile. Does nothing when called from inside a listener.

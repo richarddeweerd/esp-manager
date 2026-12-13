@@ -143,6 +143,18 @@ enum class UpdateMethod : uint8_t
 // "manual", "automatic" or "upload".
 const char* toString(UpdateMethod method);
 
+// What a connection to the Update Server is for, in onUpdateStarting and onUpdateEnded.
+enum class UpdateActivity : uint8_t
+{
+    // Fetching the channel's Manifest.
+    Check,
+    // Downloading the image to install.
+    Download,
+};
+
+// "check" or "download".
+const char* toString(UpdateActivity activity);
+
 // The most recent install attempt, kept across restarts (F17.11).
 struct UpdateRecord
 {
