@@ -4,14 +4,18 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
-### Fixed
+## [1.1.0] - 2026-12-14
 
-- Saving Settings a second time on the same page looked like nothing happened: the "Saved." note from the first save stayed. It now goes as soon as a Setting is changed and while saving, when the button says "Saving…", and comes back once the save is done. In the Management Interface and the Provisioning Portal.
+Two additions and a fix, all compatible with 1.0 sketches.
 
 ### Added
 
 - `esp.onUpdateStarting()` and `esp.onUpdateEnded()`, with an `UpdateActivity` of `Check` or `Download`, around each connection to the Update Server, so a sketch can pause its own TLS connections (MQTT, say) to leave memory for the update. With an `onUpdateStarting()` listener, the check or download starts on the next `process()`, after the listeners, and its memory test comes then; when it is still short, the check or download fails with `LowMemory` (an automatic check too, then waiting for the next interval) and `onUpdateEnded()` follows. Sketches without such a listener behave as before (#65).
 - Every text parameter of the public API takes an Arduino `String` (or anything else with `c_str()`) and `F("…")` as well as a `std::string` or a string literal: `setHostname()`, `networks().save()`, `settings().addText()`, a text Setting's `set()`, `updates().setServer()`, `portal().setPassword()` and the others. Returned text stays `std::string`.
+
+### Fixed
+
+- Saving Settings a second time on the same page looked like nothing happened: the "Saved." note from the first save stayed. It now goes as soon as a Setting is changed and while saving, when the button says "Saving…", and comes back once the save is done. In the Management Interface and the Provisioning Portal.
 
 ## [1.0.0] - 2026-12-12
 
@@ -192,7 +196,8 @@ The first release: connecting, setup from a phone and an optional management pag
 - Examples: `Basic`, and `Button`, which opens the Provisioning Portal on a short press of the BOOT button and starts a Network Reset or Factory Reset when it's held (#20).
 - Hardware interfaces (`WifiDriver`, `Storage`, `Clock`, `HttpServer`, `LogSink`, `System`) with ESP32 implementations, fakes and host unit tests, plus on-device tests and the scripts to build and run them (#3, #28).
 
-[Unreleased]: https://github.com/richarddeweerd/esp-manager/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/richarddeweerd/esp-manager/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/richarddeweerd/esp-manager/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/richarddeweerd/esp-manager/compare/v0.11.0...v1.0.0
 [0.11.0]: https://github.com/richarddeweerd/esp-manager/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/richarddeweerd/esp-manager/compare/v0.9.0...v0.10.0
