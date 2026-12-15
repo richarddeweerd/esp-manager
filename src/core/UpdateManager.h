@@ -3,8 +3,8 @@
 #include "core/Clock.h"
 #include "core/DeviceStatus.h"
 #include "core/Events.h"
+#include "core/Ipv4Address.h"
 #include "core/Logger.h"
-#include "core/ManagementInterface.h"
 #include "core/Manifest.h"
 #include "core/Settings.h"
 #include "core/Storage.h"
@@ -12,11 +12,13 @@
 #include "core/System.h"
 #include "core/UpdateDriver.h"
 #include "core/UpdateTypes.h"
+#include "core/WebRoutes.h"
 #include "core/WifiConnection.h"
 
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <utility>
@@ -24,6 +26,8 @@
 
 namespace espmgr
 {
+
+class UpdatesApi;
 
 // Firmware updates (EP17): checks the Update Server's Manifest for the device's Update Channel
 // and its signature, downloads a newer image into the other OTA slot, checks its size and
@@ -94,7 +98,7 @@ public:
     UpdateManager(Clock& clock, System& system, Storage& storage, Settings& settings,
                   const WifiConnection& connection, Events& events, Logger& log, Hooks hooks);
 
-    virtual ~UpdateManager() = default;
+    virtual ~UpdateManager();
 
     UpdateManager(const UpdateManager&) = delete;
     UpdateManager& operator=(const UpdateManager&) = delete;
@@ -200,12 +204,15 @@ public:
 
     // --- Actions ---
 
-    // Fetches the Manifest now. False if it can't start: no server, not connected, or busy.
-    bool check();
-    // Installs the update check() found. False if there's none, or it can't start; a refusal
-    // such as the install condition, a missing Public Key or too little space also raises
-    // onUpdateFailed.
-    bool install();
+    // Fetches the Manifest now. Says whether it started, and why not if it didn't: NotReady (no
+    // server, not connected), Busy, or Refused with LowMemory (also raised through
+    // onUpdateFailed). Converts to bool: true when started.
+    UpdateStart check();
+    // Installs the update check() found. Says whether it started, and why not if it didn't:
+    // NothingAvailable, NotReady, Busy, or Refused with the reason, such as the install
+    // condition (Blocked, with its reason), a missing Public Key or too little space, which is
+    // also raised through onUpdateFailed. Converts to bool: true when started.
+    UpdateStart install();
     // Confirms pending firmware. False if the running firmware isn't pending.
     bool markValid();
 
@@ -250,6 +257,7 @@ public:
 
 private:
     friend class EspManager;
+    friend class UpdatesApi;
 
     // --- Driven by EspManager ---
 
@@ -263,9 +271,9 @@ private:
     virtual void begin();
     virtual void process();
     virtual void writeStatus(UpdateStatus& status) const;
-    // GET /api/updates and POST /api/updates/check and /install, behind the password, and
-    // POST /api/updates/upload after allowUpload().
-    virtual void addRoutes(ManagementInterface& management);
+    // GET /api/updates and POST /api/updates/check, /install and /upload in the Management
+    // Interface (UpdatesApi). Once; at any time, also after begin().
+    virtual void addRoutes(WebRoutes& routes);
     // Applies a change to one of the Updates Section's Settings.
     virtual void settingChanged(const Setting& setting);
     // The answer to GET /api/updates.
@@ -307,15 +315,23 @@ private:
     bool signatureValid(const Manifest& manifest);
     // Whether the install condition allows an install now; if not, `reason` says why.
     bool installAllowed(std::string& reason) const;
-    bool startInstall(UpdateMethod method);
+    UpdateStart startInstall(UpdateMethod method);
     // The memory check and the download itself, after startInstall()'s other checks.
-    bool startDownload();
+    UpdateStart startDownload();
     void processDownload(const UpdateDriver::Status& status);
-    // POST /api/updates/upload: checks the Manifest fields, then has the driver wait for the
-    // image.
-    void handleUpload(const HttpRequest& request, HttpServer& http);
-    // The Manifest the page sent as form fields; nothing if a field is missing or malformed.
-    static std::optional<Manifest> uploadedManifest(const HttpRequest& request);
+    // What came of an upload request: with Started, the port and the one-time token the page
+    // sends the image with; notNewer for the same or an older version (no onUpdateFailed).
+    struct UploadStart
+    {
+        UpdateStart start;
+        bool notNewer = false;
+        uint16_t port = 0;
+        // A secret: only for the page's answer.
+        std::string token;
+    };
+    // POST /api/updates/upload: checks the Manifest (nothing if the page's fields were missing
+    // or malformed), then has the driver wait for the image from `client`.
+    UploadStart startUpload(const std::optional<Manifest>& manifest, const Ipv4Address& client);
     // 128 random bits as 32 lower-case hex digits.
     std::string makeToken();
     void finishInstall();
@@ -401,8 +417,8 @@ private:
     std::string installedPending_;
     UpdateRecord record_;
     UpdateError lastError_;
-    // Counts failures, so a route can tell whether its own call failed.
-    uint32_t failures_ = 0;
+    // The Management Interface's routes, from addRoutes().
+    std::unique_ptr<UpdatesApi> api_;
     // When the driver started waiting for an uploaded image.
     uint64_t uploadStartedMs_ = 0;
     // What the Update Server offered before an upload took its place; restored if the upload

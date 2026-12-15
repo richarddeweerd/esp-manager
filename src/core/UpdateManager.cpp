@@ -1,5 +1,7 @@
 #include "core/UpdateManager.h"
 
+#include "core/UpdatesApi.h"
+
 #include "core/Base64.h"
 #include "core/JsonWriter.h"
 #include "core/SemVer.h"
@@ -27,6 +29,26 @@ bool printableWithoutSpaces(const std::string& text)
     return true;
 }
 
+UpdateStart started()
+{
+    return UpdateStart{UpdateStart::Kind::Started, UpdateErrorCode::None, ""};
+}
+
+UpdateStart busyNow()
+{
+    return UpdateStart{UpdateStart::Kind::Busy, UpdateErrorCode::None, ""};
+}
+
+UpdateStart notReady(const char* reason)
+{
+    return UpdateStart{UpdateStart::Kind::NotReady, UpdateErrorCode::None, reason};
+}
+
+UpdateStart refused(UpdateErrorCode code, const std::string& reason = "")
+{
+    return UpdateStart{UpdateStart::Kind::Refused, code, reason};
+}
+
 }  // namespace
 
 static bool validChannel(const std::string& channel)
@@ -47,6 +69,9 @@ UpdateManager::UpdateManager(Clock& clock, System& system, Storage& storage, Set
       connection_(connection), events_(events), log_(log), hooks_(std::move(hooks))
 {
 }
+
+// Here, where UpdatesApi is complete.
+UpdateManager::~UpdateManager() = default;
 
 bool UpdateManager::setServer(const StringArg& url)
 {
@@ -318,40 +343,46 @@ bool UpdateManager::busy() const
            state_ == UpdateState::Restarting;
 }
 
-bool UpdateManager::check()
+UpdateStart UpdateManager::check()
 {
     if (!begun_)
     {
-        return false;
+        return notReady("not started");
     }
     if (!configured())
     {
         log_.error(kTag, "can't check for updates: no Update Server set");
-        return false;
+        return notReady("no Update Server");
     }
-    if (connection_.state() != ConnectionState::Connected || state_ == UpdateState::Checking ||
-        busy())
+    if (connection_.state() != ConnectionState::Connected)
     {
-        return false;
+        return notReady("not connected");
+    }
+    if (state_ == UpdateState::Checking || busy())
+    {
+        return busyNow();
     }
     if (waitsForListeners())
     {
         checkMethod_ = UpdateMethod::Manual;
         announce(UpdateActivity::Check);
-        return true;
+        return started();
     }
     if (!memoryForTls("can't check for updates"))
     {
         fail(UpdateErrorCode::LowMemory, "");
-        return false;
+        return refused(UpdateErrorCode::LowMemory);
     }
-    startCheck(UpdateMethod::Manual);
-    return true;
+    return startCheck(UpdateMethod::Manual) ? started() : busyNow();
 }
 
-bool UpdateManager::install()
+UpdateStart UpdateManager::install()
 {
-    return begun_ && startInstall(UpdateMethod::Manual);
+    if (!begun_)
+    {
+        return notReady("not started");
+    }
+    return startInstall(UpdateMethod::Manual);
 }
 
 bool UpdateManager::markValid()
@@ -474,68 +505,11 @@ void UpdateManager::writeJson(JsonWriter& json) const
     json.endObject();
 }
 
-void UpdateManager::addRoutes(ManagementInterface& management)
+void UpdateManager::addRoutes(WebRoutes& routes)
 {
-    management.addRoute(HttpMethod::Get, "/api/updates", "updates",
-                        [this](const HttpRequest&, HttpServer& http)
-                        {
-                            JsonWriter json;
-                            writeJson(json);
-                            http.send(200, "application/json", json.str());
-                        });
-    management.addRoute(HttpMethod::Post, "/api/updates/check", "update check",
-                        [this](const HttpRequest&, HttpServer& http)
-                        {
-                            const uint32_t before = failures_;
-                            if (check())
-                            {
-                                http.send(200, "application/json", "{\"ok\":true}");
-                                return;
-                            }
-                            // Refused for memory, it says so; otherwise something else runs.
-                            JsonWriter json;
-                            json.beginObject()
-                                .key("error")
-                                .string(failures_ != before ? toString(lastError_.code) : "busy")
-                                .endObject();
-                            http.send(409, "application/json", json.str());
-                        });
-    management.addRoute(HttpMethod::Post, "/api/updates/install", "update install",
-                        [this](const HttpRequest&, HttpServer& http)
-                        {
-                            const bool available = state_ == UpdateState::Available;
-                            const uint32_t before = failures_;
-                            if (install())
-                            {
-                                http.send(200, "application/json", "{\"ok\":true}");
-                                return;
-                            }
-                            // A refusal before downloading, such as the install condition's,
-                            // says why; otherwise there was nothing to install, or something
-                            // else runs.
-                            JsonWriter json;
-                            json.beginObject().key("error");
-                            if (available && failures_ != before &&
-                                state_ == UpdateState::Available)
-                            {
-                                json.string(toString(lastError_.code));
-                                if (lastError_.code == UpdateErrorCode::Blocked)
-                                {
-                                    json.key("reason").string(lastError_.reason);
-                                }
-                            }
-                            else
-                            {
-                                json.string(available || busy() ? "busy" : "none-available");
-                            }
-                            json.endObject();
-                            http.send(409, "application/json", json.str());
-                        });
-    if (allowUpload_)
+    if (!api_)
     {
-        management.addRoute(HttpMethod::Post, "/api/updates/upload", "update upload",
-                            [this](const HttpRequest& request, HttpServer& http)
-                            { handleUpload(request, http); });
+        api_ = std::make_unique<UpdatesApi>(routes, *this);
     }
 }
 
@@ -933,11 +907,17 @@ bool UpdateManager::installAllowed(std::string& reason) const
     return false;
 }
 
-bool UpdateManager::startInstall(UpdateMethod method)
+UpdateStart UpdateManager::startInstall(UpdateMethod method)
 {
-    if (state_ != UpdateState::Available || connection_.state() != ConnectionState::Connected)
+    if (state_ != UpdateState::Available)
     {
-        return false;
+        return state_ == UpdateState::Checking || busy()
+                   ? busyNow()
+                   : UpdateStart{UpdateStart::Kind::NothingAvailable, UpdateErrorCode::None, ""};
+    }
+    if (connection_.state() != ConnectionState::Connected)
+    {
+        return notReady("not connected");
     }
     // The install condition guards every install, also one the Owner or the sketch asks for.
     // A refusal isn't an install attempt: the history record keeps the last real one.
@@ -958,47 +938,47 @@ bool UpdateManager::startInstall(UpdateMethod method)
             }
             fail(UpdateErrorCode::Blocked, available_.version, 0, reason);
         }
-        return false;
+        return refused(UpdateErrorCode::Blocked, reason);
     }
     method_ = method;
     if (publicKey_ == nullptr && !allowUnsigned_)
     {
         log_.error(kTag, "refusing to install: no Public Key set (setPublicKey())");
         failInstall(UpdateErrorCode::Unsigned);
-        return false;
+        return refused(UpdateErrorCode::Unsigned);
     }
     const size_t slot = driver_->slotSize();
     if (slot == 0)
     {
         log_.error(kTag, "refusing to install: the partition table has no second OTA slot");
         failInstall(UpdateErrorCode::NoOtaPartition);
-        return false;
+        return refused(UpdateErrorCode::NoOtaPartition);
     }
     if (available_.size > slot)
     {
         log_.error(kTag, "refusing to install: %lu bytes don't fit the %lu-byte OTA slot",
                    static_cast<unsigned long>(available_.size), static_cast<unsigned long>(slot));
         failInstall(UpdateErrorCode::NoSpace);
-        return false;
+        return refused(UpdateErrorCode::NoSpace);
     }
     if (waitsForListeners())
     {
         announce(UpdateActivity::Download);
-        return true;
+        return started();
     }
     return startDownload();
 }
 
-bool UpdateManager::startDownload()
+UpdateStart UpdateManager::startDownload()
 {
     if (!memoryForTls("refusing to install"))
     {
         failInstall(UpdateErrorCode::LowMemory);
-        return false;
+        return refused(UpdateErrorCode::LowMemory);
     }
     if (!driver_->download(request(imageUrl_), available_.size))
     {
-        return false;
+        return busyNow();
     }
     if (!activity_)
     {
@@ -1012,7 +992,7 @@ bool UpdateManager::startDownload()
     progressSent_ = false;
     lastProgressMs_ = clock_.nowMs();
     events_.raiseUpdateStarted(available_);
-    return true;
+    return started();
 }
 
 void UpdateManager::processDownload(const UpdateDriver::Status& status)
@@ -1111,40 +1091,6 @@ void UpdateManager::finishInstall()
     }
 }
 
-std::optional<Manifest> UpdateManager::uploadedManifest(const HttpRequest& request)
-{
-    Manifest manifest;
-    manifest.version = request.arg("version").value_or("");
-    manifest.sha256 = request.arg("sha256").value_or("");
-    manifest.manifestSignature = request.arg("manifestSignature").value_or("");
-    manifest.minimumVersion = request.arg("minimumVersion").value_or("");
-    manifest.downgradeFrom = request.arg("downgradeFrom").value_or("");
-    manifest.notes = request.arg("notes").value_or("");
-    const std::string size = request.arg("size").value_or("");
-
-    bool ok = !manifest.version.empty() && manifest.version.size() <= 64 &&
-              manifest.minimumVersion.size() <= 64 && manifest.downgradeFrom.size() <= 600 &&
-              manifest.manifestSignature.size() <= 256 &&
-              manifest.notes.size() <= Manifest::kMaxNotes && manifest.sha256.size() == 64 &&
-              !size.empty() && size.size() <= 10;
-    for (const char c : manifest.sha256)
-    {
-        ok = ok && ((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'));
-    }
-    uint64_t bytes = 0;
-    for (const char c : size)
-    {
-        ok = ok && c >= '0' && c <= '9';
-        bytes = bytes * 10 + static_cast<uint64_t>(c - '0');
-    }
-    if (!ok || bytes == 0 || bytes > UINT32_MAX)
-    {
-        return std::nullopt;
-    }
-    manifest.size = static_cast<size_t>(bytes);
-    return manifest;
-}
-
 std::string UpdateManager::makeToken()
 {
     std::string token;
@@ -1157,56 +1103,42 @@ std::string UpdateManager::makeToken()
     return token;
 }
 
-void UpdateManager::handleUpload(const HttpRequest& request, HttpServer& http)
+UpdateManager::UploadStart UpdateManager::startUpload(const std::optional<Manifest>& manifest,
+                                                      const Ipv4Address& client)
 {
-    const auto refuse = [&http](int status, const char* code, const std::string& reason = "")
-    {
-        JsonWriter json;
-        json.beginObject().key("error").string(code);
-        if (!reason.empty())
-        {
-            json.key("reason").string(reason);
-        }
-        json.endObject();
-        http.send(status, "application/json", json.str());
-    };
-    const auto refuseWith = [this, &refuse](UpdateErrorCode code, const std::string& version)
+    UploadStart answer;
+    const auto refuseWith = [this, &answer](UpdateErrorCode code, const std::string& version)
     {
         fail(code, version);
-        refuse(409, toString(code));
+        answer.start = refused(code);
+        return answer;
     };
 
     if (state_ == UpdateState::Checking || busy())
     {
-        refuse(409, "busy");
-        return;
+        answer.start = busyNow();
+        return answer;
     }
-    const std::optional<Manifest> manifest = uploadedManifest(request);
     if (!manifest)
     {
         log_.error(kTag, "refusing the upload: its Manifest fields are missing or malformed");
-        fail(UpdateErrorCode::ManifestInvalid, "");
-        refuse(400, toString(UpdateErrorCode::ManifestInvalid));
-        return;
+        return refuseWith(UpdateErrorCode::ManifestInvalid, "");
     }
     // Nothing in the Manifest counts before its signature is checked.
     if (publicKey_ == nullptr && !allowUnsigned_)
     {
         log_.error(kTag, "refusing the upload: no Public Key set (setPublicKey())");
-        refuseWith(UpdateErrorCode::Unsigned, manifest->version);
-        return;
+        return refuseWith(UpdateErrorCode::Unsigned, manifest->version);
     }
     if (publicKey_ != nullptr && !signatureValid(*manifest))
     {
-        refuse(409, toString(lastError_.code));
-        return;
+        answer.start = refused(lastError_.code);
+        return answer;
     }
     const Offer offer = judge(*manifest);
     if (offer == Offer::InstalledInvalid || offer == Offer::VersionsInvalid)
     {
-        fail(UpdateErrorCode::VersionInvalid, manifest->version);
-        refuse(400, toString(UpdateErrorCode::VersionInvalid));
-        return;
+        return refuseWith(UpdateErrorCode::VersionInvalid, manifest->version);
     }
     if (offer == Offer::NotNewer)
     {
@@ -1214,13 +1146,13 @@ void UpdateManager::handleUpload(const HttpRequest& request, HttpServer& http)
         log_.warn(kTag, "refusing the upload of %s: it isn't newer than %s",
                   manifest->version.c_str(),
                   hooks_.installedVersion ? hooks_.installedVersion().c_str() : "");
-        refuse(409, "not-newer");
-        return;
+        answer.start = refused(UpdateErrorCode::None);
+        answer.notNewer = true;
+        return answer;
     }
     if (offer == Offer::TooOld)
     {
-        refuseWith(UpdateErrorCode::TooOld, manifest->version);
-        return;
+        return refuseWith(UpdateErrorCode::TooOld, manifest->version);
     }
     std::string reason;
     if (!installAllowed(reason))
@@ -1228,37 +1160,35 @@ void UpdateManager::handleUpload(const HttpRequest& request, HttpServer& http)
         log_.warn(kTag, "refusing the upload of %s: %s", manifest->version.c_str(),
                   reason.empty() ? "the install condition doesn't allow it" : reason.c_str());
         fail(UpdateErrorCode::Blocked, manifest->version, 0, reason);
-        refuse(409, toString(UpdateErrorCode::Blocked), reason);
-        return;
+        answer.start = refused(UpdateErrorCode::Blocked, reason);
+        return answer;
     }
     const size_t slot = driver_->slotSize();
     if (slot == 0)
     {
         log_.error(kTag, "refusing the upload: the partition table has no second OTA slot");
-        refuseWith(UpdateErrorCode::NoOtaPartition, manifest->version);
-        return;
+        return refuseWith(UpdateErrorCode::NoOtaPartition, manifest->version);
     }
     if (manifest->size > slot)
     {
         log_.error(kTag, "refusing the upload: %lu bytes don't fit the %lu-byte OTA slot",
                    static_cast<unsigned long>(manifest->size), static_cast<unsigned long>(slot));
-        refuseWith(UpdateErrorCode::NoSpace, manifest->version);
-        return;
+        return refuseWith(UpdateErrorCode::NoSpace, manifest->version);
     }
     if (system_.freeHeap() < kMinFreeHeapUpload)
     {
         log_.error(kTag, "refusing the upload: only %lu bytes of heap free",
                    static_cast<unsigned long>(system_.freeHeap()));
-        refuseWith(UpdateErrorCode::LowMemory, manifest->version);
-        return;
+        return refuseWith(UpdateErrorCode::LowMemory, manifest->version);
     }
 
-    // The token is a secret: it goes to the driver and into this one answer, nowhere else.
-    const std::string token = makeToken();
-    if (!driver_->receive(uploadPort_, token, request.remoteIp, manifest->size))
+    // The token is a secret: it goes to the driver and into the page's answer, nowhere else.
+    answer.token = makeToken();
+    if (!driver_->receive(uploadPort_, answer.token, client, manifest->size))
     {
-        refuse(409, "busy");
-        return;
+        answer.token.clear();
+        answer.start = busyNow();
+        return answer;
     }
     stateBeforeUpload_ = state_;
     availableBeforeUpload_ = available_;
@@ -1280,21 +1210,14 @@ void UpdateManager::handleUpload(const HttpRequest& request, HttpServer& http)
               available_.version.c_str(), static_cast<unsigned long>(available_.size),
               static_cast<unsigned>(uploadPort_));
     events_.raiseUpdateStarted(available_);
-
-    JsonWriter json;
-    json.beginObject()
-        .key("port")
-        .number(static_cast<int64_t>(uploadPort_))
-        .key("token")
-        .string(token)
-        .endObject();
-    http.send(200, "application/json", json.str());
+    answer.start = started();
+    answer.port = uploadPort_;
+    return answer;
 }
 
 void UpdateManager::fail(UpdateErrorCode code, const std::string& version, int httpStatus,
                          const std::string& reason)
 {
-    ++failures_;
     lastError_.code = code;
     lastError_.httpStatus = httpStatus;
     lastError_.version = version;

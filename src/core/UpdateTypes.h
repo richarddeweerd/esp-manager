@@ -155,6 +155,39 @@ enum class UpdateActivity : uint8_t
 // "check" or "download".
 const char* toString(UpdateActivity activity);
 
+// What came of asking for a check or an install: check() and install() return it. It converts
+// to true only when the check or install started, so `if (esp.updates().check())` works.
+struct UpdateStart
+{
+    enum class Kind : uint8_t
+    {
+        // The check or install is running (or waits for onUpdateStarting's listeners).
+        Started,
+        // Another check, download, upload or install is running.
+        Busy,
+        // Updates can't work now: before begin(), no Update Server, or not connected. `reason`
+        // says which.
+        NotReady,
+        // install(): there's no update to install; check() first.
+        NothingAvailable,
+        // Refused, with `error` (also raised through onUpdateFailed): Blocked with the install
+        // condition's `reason`, Unsigned, NoSpace, NoOtaPartition or LowMemory.
+        Refused,
+    };
+
+    Kind kind = Kind::NotReady;
+    UpdateErrorCode error = UpdateErrorCode::None;
+    std::string reason;
+
+    operator bool() const
+    {
+        return kind == Kind::Started;
+    }
+};
+
+// "started", "busy", "not-ready", "nothing-available" or "refused".
+const char* toString(UpdateStart::Kind kind);
+
 // The most recent install attempt, kept across restarts (F17.11).
 struct UpdateRecord
 {

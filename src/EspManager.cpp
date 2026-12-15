@@ -47,7 +47,6 @@ void EspManager::begin()
     if (updates_)
     {
         updates_->begin();
-        updates_->addRoutes(management_);
     }
     else if (platform_.system.firmwarePending())
     {
@@ -374,6 +373,8 @@ UpdateManager& EspManager::updates()
         {
             updates_->attach(*driver);
         }
+        // Now, before or after begin(): the Management Interface answers them once it's active.
+        updates_->addRoutes(routes_);
         if (begun_)
         {
             // Called first after begin(): pending firmware was confirmed there already.

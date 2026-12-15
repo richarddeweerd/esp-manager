@@ -152,6 +152,21 @@ void test_without_updates_there_are_no_routes()
     TEST_ASSERT_TRUE(has(d.get("/api/status").body, R"("update":{"configured":false)"));
 }
 
+// A sketch may reach updates() first after begin(); its routes are there all the same (#72).
+void test_updates_reached_after_begin_have_routes()
+{
+    Device d(false);
+    d.begin();
+    TEST_ASSERT_EQUAL_INT(404, d.get("/api/updates").status);
+    TEST_ASSERT_TRUE(d.esp.updates().setServer("https://updates.example.com/lamp/"));
+    d.esp.updates().setPublicKey("KEY");
+    TEST_ASSERT_EQUAL_INT(200, d.get("/api/updates").status);
+    d.findUpdate();
+    TEST_ASSERT_EQUAL_INT(200, d.post("/api/updates/install").status);
+    // Upload stays off until allowUpload().
+    TEST_ASSERT_EQUAL_INT(404, d.post("/api/updates/upload").status);
+}
+
 void test_get_updates_reports_the_state()
 {
     Device d;
@@ -324,6 +339,7 @@ int main()
     UNITY_BEGIN();
     RUN_TEST(test_the_routes_are_behind_the_password);
     RUN_TEST(test_without_updates_there_are_no_routes);
+    RUN_TEST(test_updates_reached_after_begin_have_routes);
     RUN_TEST(test_get_updates_reports_the_state);
     RUN_TEST(test_check_and_install_from_the_page);
     RUN_TEST(test_a_check_short_of_memory_says_so);

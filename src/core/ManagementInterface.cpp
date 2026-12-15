@@ -211,24 +211,6 @@ void ManagementInterface::registerRoutes()
                    routes_.http().send(started ? 200 : 409, "application/json",
                                        started ? "{\"ok\":true}" : "{\"error\":\"time-off\"}");
                });
-    for (const ExtraRoute& route : extraRoutes_)
-    {
-        routes_.on(Site::Management, route.method, route.path,
-                   [this, route](const HttpRequest& request)
-                   {
-                       if (route.method == HttpMethod::Post)
-                       {
-                           log_.info("mgmt", "%s requested", route.name);
-                       }
-                       route.handler(request, routes_.http());
-                   });
-    }
-}
-
-void ManagementInterface::addRoute(HttpMethod method, const std::string& path, const char* name,
-                                   RouteHandler handler)
-{
-    extraRoutes_.push_back({method, path, name, std::move(handler)});
 }
 
 void ManagementInterface::registerAction(const char* path, const char* name,
