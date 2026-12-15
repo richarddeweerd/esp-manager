@@ -48,7 +48,8 @@ struct Device
     FakeHttpServer::Response submit(HttpRequest::Fields form)
     {
         FakeHttpServer::Response response =
-            fakes.http.request(HttpMethod::Post, "/api/connect", std::move(form));
+            fakes.http.request(HttpMethod::Post, "/api/connect", std::move(form),
+                               {{"X-Requested-With", "EspManager"}});
         esp.process();
         return response;
     }
@@ -80,6 +81,20 @@ void test_result_is_idle_before_anything_is_submitted()
 {
     Device d;
     d.open();
+    TEST_ASSERT_EQUAL_STRING(R"({"state":"idle"})", d.result().c_str());
+}
+
+// Like every POST, a network only comes from the page itself, which sends the header (#70).
+void test_a_network_without_the_page_header_is_refused()
+{
+    Device d;
+    d.open();
+    const FakeHttpServer::Response response = d.fakes.http.request(
+        HttpMethod::Post, "/api/connect", {{"ssid", "Home"}, {"password", "correct horse"}});
+    TEST_ASSERT_EQUAL_INT(403, response.status);
+    TEST_ASSERT_EQUAL_STRING("Use the setup page.", response.body.c_str());
+    d.esp.process();
+    TEST_ASSERT_EQUAL(0, d.fakes.wifi.connectCalls.size());
     TEST_ASSERT_EQUAL_STRING(R"({"state":"idle"})", d.result().c_str());
 }
 
@@ -433,6 +448,7 @@ int main()
 {
     UNITY_BEGIN();
     RUN_TEST(test_result_is_idle_before_anything_is_submitted);
+    RUN_TEST(test_a_network_without_the_page_header_is_refused);
     RUN_TEST(test_submitted_network_is_tried_without_saving_it);
     RUN_TEST(test_network_that_connects_is_saved_and_the_portal_closes_later);
     RUN_TEST(test_saved_network_survives_a_restart);

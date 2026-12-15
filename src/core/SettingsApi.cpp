@@ -107,36 +107,16 @@ void writeSetting(JsonWriter& json, const Setting& setting)
 
 }  // namespace
 
-void SettingsApi::registerRoutes(WebRoutes::Site site, Authorize authorize)
+void SettingsApi::registerRoutes(WebRoutes::Site site)
 {
     routes_.on(site, HttpMethod::Get, "/api/settings",
-               [this, site, authorize](const HttpRequest& request)
-               {
-                   if (authorize(request))
-                   {
-                       sendSettings(site);
-                   }
-               });
-    // A change is allowed for an authorised request that comes from the page itself.
-    const auto onPost =
-        [this, site, authorize](const char* path, std::function<void(const Fields&)> action)
+               [this, site](const HttpRequest&) { sendSettings(site); });
+    // The site's policy (WebRoutes) has checked the request before these run.
+    const auto onPost = [this, site](const char* path, std::function<void(const Fields&)> action)
     {
         routes_.on(site, HttpMethod::Post, path,
-                   [this, site, authorize, action](const HttpRequest& request)
+                   [this, site, action](const HttpRequest& request)
                    {
-                       if (!authorize(request))
-                       {
-                           return;
-                       }
-                       if (request.header("X-Requested-With").value_or("") != "EspManager")
-                       {
-                           log_.warn("settings", "refused a request without X-Requested-With");
-                           routes_.http().send(403, "text/plain",
-                                               site == WebRoutes::Site::Management
-                                                   ? "Use the management page."
-                                                   : "Use the setup page.");
-                           return;
-                       }
                        // Before fieldsFrom(), which drops an empty password and turns a clear
                        // into a value.
                        if (site == WebRoutes::Site::Management)

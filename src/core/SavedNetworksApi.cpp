@@ -8,36 +8,13 @@
 namespace espmgr
 {
 
-void SavedNetworksApi::registerRoutes(WebRoutes::Site site, Authorize authorize, Options options)
+void SavedNetworksApi::registerRoutes(WebRoutes::Site site, Options options)
 {
-    routes_.on(site, HttpMethod::Get, "/api/networks",
-               [this, authorize](const HttpRequest& request)
-               {
-                   if (authorize(request))
-                   {
-                       sendList();
-                   }
-               });
-    // A change is allowed for an authorised request that comes from the page itself.
+    routes_.on(site, HttpMethod::Get, "/api/networks", [this](const HttpRequest&) { sendList(); });
+    // The site's policy (WebRoutes) has checked the request before these run.
     const auto onChange =
-        [this, site, authorize](const char* path, std::function<void(const HttpRequest&)> change)
-    {
-        routes_.on(site, HttpMethod::Post, path,
-                   [this, authorize, change](const HttpRequest& request)
-                   {
-                       if (!authorize(request))
-                       {
-                           return;
-                       }
-                       if (request.header("X-Requested-With").value_or("") != "EspManager")
-                       {
-                           log_.warn("networks", "refused a change without X-Requested-With");
-                           routes_.http().send(403, "text/plain", "Use the setup page.");
-                           return;
-                       }
-                       change(request);
-                   });
-    };
+        [this, site](const char* path, std::function<void(const HttpRequest&)> change)
+    { routes_.on(site, HttpMethod::Post, path, std::move(change)); };
     onChange("/api/networks/remove",
              [this, options](const HttpRequest& request) { remove(request, options); });
     onChange("/api/networks/move", [this](const HttpRequest& request) { move(request); });

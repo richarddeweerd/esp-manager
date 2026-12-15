@@ -40,7 +40,6 @@ public:
     static constexpr size_t kMaxTitleLength = 64;
 
     // Answers the request itself and returns false if it isn't allowed.
-    using Authorize = std::function<bool(const HttpRequest&)>;
 
     Branding(WebRoutes& routes, Logger& log) : routes_(routes), log_(log)
     {
@@ -100,7 +99,7 @@ private:
     friend class ProvisioningPortal;
     friend class ManagementInterface;
 
-    void registerRoutes(WebRoutes::Site site, Authorize authorize);
+    void registerRoutes(WebRoutes::Site site);
     void sendUi();
     void sendCss();
     void sendLogo();

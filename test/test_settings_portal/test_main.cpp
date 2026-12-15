@@ -80,7 +80,8 @@ struct Device
         HttpRequest::Fields form = {{"ssid", "Home"}, {"password", kWifiPassword}};
         form.insert(form.end(), more.begin(), more.end());
         FakeHttpServer::Response response =
-            fakes.http.request(HttpMethod::Post, "/api/connect", std::move(form));
+            fakes.http.request(HttpMethod::Post, "/api/connect", std::move(form),
+                               {{"X-Requested-With", "EspManager"}});
         esp.process();
         return response;
     }
@@ -377,8 +378,8 @@ void test_adding_a_network_doesnt_need_the_settings()
     Device d;
     d.openWithNetwork();
     HttpRequest::Fields form = {{"ssid", "Office"}, {"password", kWifiPassword}};
-    const FakeHttpServer::Response response =
-        d.fakes.http.request(HttpMethod::Post, "/api/connect", std::move(form));
+    const FakeHttpServer::Response response = d.fakes.http.request(
+        HttpMethod::Post, "/api/connect", std::move(form), {{"X-Requested-With", "EspManager"}});
     TEST_ASSERT_EQUAL_INT(200, response.status);
     TEST_ASSERT_FALSE(d.esp.settings().complete());
 }
@@ -401,7 +402,8 @@ void test_a_sketch_without_settings_connects_as_before()
     esp.begin();
     esp.process();
     const FakeHttpServer::Response response = fakes.http.request(
-        HttpMethod::Post, "/api/connect", {{"ssid", "Home"}, {"password", kWifiPassword}});
+        HttpMethod::Post, "/api/connect", {{"ssid", "Home"}, {"password", kWifiPassword}},
+        {{"X-Requested-With", "EspManager"}});
     TEST_ASSERT_EQUAL_INT(200, response.status);
 }
 
