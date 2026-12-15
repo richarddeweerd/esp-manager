@@ -10,6 +10,7 @@
 #include "core/Storage.h"
 #include "core/StringArg.h"
 #include "core/System.h"
+#include "core/UpdateAdmission.h"
 #include "core/UpdateDriver.h"
 #include "core/UpdateTypes.h"
 #include "core/WebRoutes.h"
@@ -57,7 +58,7 @@ public:
     static constexpr uint32_t kMinFreeHeap = 72 * 1024;
     static constexpr uint32_t kMinLargestBlock = 20 * 1024;
     // Free heap needed before an upload from the Management Interface, which uses no TLS.
-    static constexpr uint32_t kMinFreeHeapUpload = 40 * 1024;
+    static constexpr uint32_t kMinFreeHeapUpload = UpdateAdmission::kMinFreeHeapUpload;
     // An automatic check put off for lack of memory is tried again this much later.
     static constexpr uint32_t kLowMemoryRetryMs = 60000;
     // Progress events come at most this often.
@@ -69,7 +70,7 @@ public:
     // Where the history record lives.
     static constexpr const char* kNamespace = "espmgr-ota";
     // A refusal's reason from the install condition is cut to this many bytes.
-    static constexpr size_t kMaxReasonLength = 64;
+    static constexpr size_t kMaxReasonLength = UpdateAdmission::kMaxReasonLength;
     // The port an uploaded image is sent to, unless setUploadPort() picks another.
     static constexpr uint16_t kDefaultUploadPort = 8080;
     static constexpr uint16_t kMinUploadPort = 1024;
@@ -225,7 +226,7 @@ public:
     // The update found by the last check; empty version if none.
     const UpdateInfo& available() const
     {
-        return available_;
+        return offer_.info;
     }
     // 0 to 100 while downloading.
     uint8_t progress() const
@@ -279,25 +280,12 @@ private:
     // The answer to GET /api/updates.
     void writeJson(JsonWriter& json) const;
 
-    // What a Manifest offers compared with the installed version.
-    enum class Offer : uint8_t
-    {
-        Update,
-        Downgrade,
-        // The same, an older one without an agreed downgrade, or the one installed but not yet
-        // started.
-        NotNewer,
-        // The installed version isn't SemVer.
-        InstalledInvalid,
-        // The Manifest's version, minimumVersion or downgradeFrom isn't valid.
-        VersionsInvalid,
-        // The installed version is older than minimumVersion.
-        TooOld,
-    };
-
     UpdateRequest request(const std::string& url) const;
-    // Applies the version rules of ADR 0009 and 0011 to `manifest`, logging why not.
-    Offer judge(const Manifest& manifest) const;
+    // What the admission's decisions depend on now; needs the driver.
+    UpdateAdmission::Situation situation() const;
+    // Logs an install condition's refusal of `version` (the Offer's if empty).
+    void logBlocked(const char* refusing, const std::string& reason,
+                    const std::string& version = "") const;
     // Whether a check or download waits a process() for its onUpdateStarting listeners.
     bool waitsForListeners() const;
     // Raises onUpdateStarting for `activity`, which then waits for its listeners.
@@ -310,11 +298,6 @@ private:
     bool startCheck(UpdateMethod method);
     void finishCheck(const UpdateDriver::Status& status);
     void judgeCheck(const UpdateDriver::Status& status);
-    // Whether the Manifest's manifestSignature signs its statement for the device's channel;
-    // raises Unsigned or SignatureInvalid if not.
-    bool signatureValid(const Manifest& manifest);
-    // Whether the install condition allows an install now; if not, `reason` says why.
-    bool installAllowed(std::string& reason) const;
     UpdateStart startInstall(UpdateMethod method);
     // The memory check and the download itself, after startInstall()'s other checks.
     UpdateStart startDownload();
@@ -361,15 +344,11 @@ private:
 
     std::string server_;
     std::string channel_ = kDefaultChannel;
-    const char* publicKey_ = nullptr;
-    bool allowUnsigned_ = false;
-    bool allowDowngrade_ = false;
     const char* rootCa_ = nullptr;
     std::vector<std::pair<std::string, std::string>> headers_;
     bool autoCheck_ = false;
     uint32_t intervalMs_ = kDefaultCheckIntervalMs;
     InstallPolicy policy_ = InstallPolicy::Notify;
-    std::function<bool(std::string&)> installCondition_;
     bool restartAfterInstall_ = true;
     bool confirmManually_ = false;
     bool allowUpload_ = false;
@@ -387,10 +366,10 @@ private:
     UpdateState state_ = UpdateState::Idle;
     UpdateMethod method_ = UpdateMethod::Manual;
     UpdateMethod checkMethod_ = UpdateMethod::Manual;
-    UpdateInfo available_;
-    // The full Manifest behind available_, and where its image is.
-    Manifest manifest_;
-    std::string imageUrl_;
+    // The trust rules and the checks before installing, for both kinds of Offer.
+    UpdateAdmission admission_{log_, system_};
+    // The Offer check() found, or the upload being received.
+    Offer offer_;
     // The last version onUpdateAvailable was raised for, so it's raised once per version.
     std::string announced_;
     // A check or download announced with onUpdateStarting, waiting for its listeners
@@ -424,9 +403,7 @@ private:
     // What the Update Server offered before an upload took its place; restored if the upload
     // fails.
     UpdateState stateBeforeUpload_ = UpdateState::Idle;
-    UpdateInfo availableBeforeUpload_;
-    Manifest manifestBeforeUpload_;
-    std::string imageUrlBeforeUpload_;
+    Offer offerBeforeUpload_;
 };
 
 }  // namespace espmgr
