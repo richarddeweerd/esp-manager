@@ -544,6 +544,8 @@ void test_an_upload_waits_while_another_update_runs()
     TEST_ASSERT_TRUE(d.esp.updates().setServer("https://updates.example.com/lamp/"));
     d.begin();
     TEST_ASSERT_TRUE(d.esp.updates().check());
+    d.esp.process();  // onUpdateStarting's listeners
+    d.esp.process();  // the connection opens
     // The Manifest check is running.
     d.assertRefused(d.upload(), 409, "busy");
     d.fakes.updates.fail(UpdateErrorCode::ServerUnreachable);
@@ -682,6 +684,8 @@ void test_a_failed_upload_keeps_the_update_the_server_offered()
     TEST_ASSERT_TRUE(d.esp.updates().setServer("https://updates.example.com/lamp/"));
     d.begin();
     TEST_ASSERT_TRUE(d.esp.updates().check());
+    d.esp.process();  // onUpdateStarting's listeners
+    d.esp.process();  // the connection opens
     Manifest offered;
     offered.version = "1.5.0";
     offered.size = 1000;
@@ -701,6 +705,8 @@ void test_a_failed_upload_keeps_the_update_the_server_offered()
     TEST_ASSERT_EQUAL_STRING("1.5.0", d.esp.updates().available().version.c_str());
     // And it still installs from the server.
     TEST_ASSERT_TRUE(d.esp.updates().install());
+    d.esp.process();
+    d.esp.process();
     TEST_ASSERT_EQUAL(1, d.fakes.updates.downloads);
     TEST_ASSERT_EQUAL_STRING("https://updates.example.com/lamp/fw.bin",
                              d.fakes.updates.requests.back().url.c_str());

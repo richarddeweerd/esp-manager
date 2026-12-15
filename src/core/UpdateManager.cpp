@@ -384,18 +384,9 @@ UpdateStart UpdateManager::check()
     {
         return busyNow();
     }
-    if (waitsForListeners())
-    {
-        checkMethod_ = UpdateMethod::Manual;
-        announce(UpdateActivity::Check);
-        return started();
-    }
-    if (!memoryForTls("can't check for updates"))
-    {
-        fail(UpdateErrorCode::LowMemory, "");
-        return refused(UpdateErrorCode::LowMemory);
-    }
-    return startCheck(UpdateMethod::Manual) ? started() : busyNow();
+    // Too little memory shows a process() later, through onUpdateFailed (LowMemory).
+    beginActivity(UpdateActivity::Check, UpdateMethod::Manual);
+    return started();
 }
 
 UpdateStart UpdateManager::install()
@@ -554,16 +545,16 @@ void UpdateManager::process()
         confirmNow();
     }
 
-    if (announcedActivity_ && announcedReady_)
+    if (announcing() && events_.delivered(activity_->ticket))
     {
-        startAnnounced();
+        runActivity();
     }
 
     switch (state_)
     {
     case UpdateState::Checking:
     {
-        if (announcedActivity_)
+        if (announcing())
         {
             break;
         }
@@ -576,7 +567,7 @@ void UpdateManager::process()
         break;
     }
     case UpdateState::Downloading:
-        if (!announcedActivity_)
+        if (!announcing())
         {
             processDownload(driver_->status());
         }
@@ -627,21 +618,8 @@ void UpdateManager::process()
     if (autoCheck() && configured() && connected && canCheck && nextCheckMs_ != 0 &&
         now >= nextCheckMs_ && !(hooks_.portalActive && hooks_.portalActive()))
     {
-        if (waitsForListeners())
-        {
-            // The memory check comes once the listeners have had their chance to free some.
-            checkMethod_ = UpdateMethod::Automatic;
-            nextCheckMs_ = now + checkInterval();
-            announce(UpdateActivity::Check);
-        }
-        else if (memoryForTls("automatic update check put off a minute"))
-        {
-            startCheck(UpdateMethod::Automatic);
-        }
-        else
-        {
-            nextCheckMs_ = now + kLowMemoryRetryMs;
-        }
+        nextCheckMs_ = now + checkInterval();
+        beginActivity(UpdateActivity::Check, UpdateMethod::Automatic);
     }
 }
 
@@ -654,17 +632,13 @@ UpdateRequest UpdateManager::request(const std::string& url) const
     return request;
 }
 
-bool UpdateManager::waitsForListeners() const
+void UpdateManager::beginActivity(UpdateActivity kind, UpdateMethod method)
 {
-    return events_.updateStarting.size() > 0;
-}
-
-void UpdateManager::announce(UpdateActivity activity)
-{
-    announcedActivity_ = activity;
-    announcedReady_ = false;
-    stateBeforeAnnounce_ = state_;
-    if (activity == UpdateActivity::Check)
+    Activity activity;
+    activity.kind = kind;
+    activity.method = method;
+    activity.stateBefore = state_;
+    if (kind == UpdateActivity::Check)
     {
         state_ = UpdateState::Checking;
     }
@@ -673,32 +647,40 @@ void UpdateManager::announce(UpdateActivity activity)
         state_ = UpdateState::Downloading;
         percent_ = 0;
     }
+    activity.ticket = events_.raiseUpdateStarting(kind);
     activity_ = activity;
-    events_.raiseUpdateStarting(activity, [this] { announcedReady_ = true; });
 }
 
-void UpdateManager::startAnnounced()
+void UpdateManager::runActivity()
 {
-    const UpdateActivity activity = *announcedActivity_;
-    announcedActivity_.reset();
-    announcedReady_ = false;
+    activity_->waiting = false;
     const bool connected = connection_.state() == ConnectionState::Connected;
-    if (activity == UpdateActivity::Check)
+    const bool automatic = activity_->method == UpdateMethod::Automatic;
+    if (activity_->kind == UpdateActivity::Check)
     {
-        state_ = stateBeforeAnnounce_;
+        state_ = activity_->stateBefore;
         if (!connected)
         {
             log_.info(kTag, "update check dropped: the connection was lost");
             endActivity();
             return;
         }
-        if (!memoryForTls("can't check for updates"))
+        if (!memoryForTls(automatic ? "automatic update check put off a minute"
+                                    : "can't check for updates"))
         {
-            fail(UpdateErrorCode::LowMemory, "");
+            // An automatic check tries again soon; one the Owner or the sketch asked for fails.
+            if (automatic)
+            {
+                nextCheckMs_ = clock_.nowMs() + kLowMemoryRetryMs;
+            }
+            else
+            {
+                fail(UpdateErrorCode::LowMemory, "");
+            }
             endActivity();
             return;
         }
-        if (!startCheck(checkMethod_))
+        if (!startCheck())
         {
             endActivity();
         }
@@ -711,6 +693,11 @@ void UpdateManager::startAnnounced()
         failInstall(UpdateErrorCode::DownloadFailed);
         return;
     }
+    if (!memoryForTls("refusing to install"))
+    {
+        failInstall(UpdateErrorCode::LowMemory);
+        return;
+    }
     if (!startDownload())
     {
         endActivity();
@@ -721,25 +708,19 @@ void UpdateManager::endActivity()
 {
     if (activity_)
     {
-        const UpdateActivity activity = *activity_;
+        const UpdateActivity kind = activity_->kind;
         activity_.reset();
-        events_.raiseUpdateEnded(activity);
+        events_.raiseUpdateEnded(kind);
     }
 }
 
-bool UpdateManager::startCheck(UpdateMethod method)
+bool UpdateManager::startCheck()
 {
     if (!driver_->fetch(request(manifestUrl()), Manifest::kMaxSize))
     {
         return false;
     }
-    if (!activity_)
-    {
-        activity_ = UpdateActivity::Check;
-        events_.raiseUpdateStarting(UpdateActivity::Check);
-    }
     log_.info(kTag, "checking %s", withoutQuery(manifestUrl()).c_str());
-    checkMethod_ = method;
     state_ = UpdateState::Checking;
     autoInstallTried_ = false;
     // Any check, also a manual one, moves the next automatic one.
@@ -853,29 +834,16 @@ UpdateStart UpdateManager::startInstall(UpdateMethod method)
         failInstall(verdict.error);
         return refused(verdict.error);
     }
-    if (waitsForListeners())
-    {
-        announce(UpdateActivity::Download);
-        return started();
-    }
-    return startDownload();
+    // Too little memory shows a process() later, through onUpdateFailed (LowMemory).
+    beginActivity(UpdateActivity::Download, method);
+    return started();
 }
 
-UpdateStart UpdateManager::startDownload()
+bool UpdateManager::startDownload()
 {
-    if (!memoryForTls("refusing to install"))
-    {
-        failInstall(UpdateErrorCode::LowMemory);
-        return refused(UpdateErrorCode::LowMemory);
-    }
     if (!driver_->download(request(offer_.imageUrl), offer_.info.size))
     {
-        return busyNow();
-    }
-    if (!activity_)
-    {
-        activity_ = UpdateActivity::Download;
-        events_.raiseUpdateStarting(UpdateActivity::Download);
+        return false;
     }
     log_.info(kTag, "downloading %s from %s", offer_.info.version.c_str(),
               withoutQuery(offer_.imageUrl).c_str());
@@ -884,7 +852,7 @@ UpdateStart UpdateManager::startDownload()
     progressSent_ = false;
     lastProgressMs_ = clock_.nowMs();
     events_.raiseUpdateStarted(offer_.info);
-    return started();
+    return true;
 }
 
 void UpdateManager::processDownload(const UpdateDriver::Status& status)

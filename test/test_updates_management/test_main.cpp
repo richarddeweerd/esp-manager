@@ -113,6 +113,7 @@ struct Device
     void findUpdate()
     {
         TEST_ASSERT_EQUAL_INT(200, post("/api/updates/check").status);
+        esp.process();  // the connection opens once onUpdateStarting's listeners have run
         fakes.updates.finishFetch(manifest("2.0.0"));
         esp.process();
         TEST_ASSERT_EQUAL(UpdateState::Available, esp.updates().state());
@@ -193,6 +194,7 @@ void test_check_and_install_from_the_page()
             R"("available":{"version":"2.0.0","notes":"Better","size":1000,"downgrade":false})"));
     TEST_ASSERT_EQUAL_INT(200, d.post("/api/updates/install").status);
     TEST_ASSERT_EQUAL(UpdateState::Downloading, d.esp.updates().state());
+    d.esp.process();  // the download starts once onUpdateStarting's listeners have run
     d.fakes.updates.progress(500);
     d.fakes.clock.advance(300);
     d.esp.process();
@@ -209,9 +211,12 @@ void test_a_check_short_of_memory_says_so()
     Device d;
     d.begin();
     d.fakes.system.largestBlock = 1000;
-    const FakeHttpServer::Response response = d.post("/api/updates/check");
-    TEST_ASSERT_EQUAL_INT(409, response.status);
-    TEST_ASSERT_TRUE(has(response.body, R"({"error":"low-memory"})"));
+    // Accepted: the memory test comes once onUpdateStarting's listeners have had their chance to
+    // free some. The page shows the failure from lastError.
+    TEST_ASSERT_EQUAL_INT(200, d.post("/api/updates/check").status);
+    d.esp.process();
+    TEST_ASSERT_EQUAL_INT(0, d.fakes.updates.fetches);
+    TEST_ASSERT_TRUE(has(d.get("/api/updates").body, R"("lastError":{"code":"low-memory")"));
 }
 
 void test_a_refused_install_says_why()
@@ -330,6 +335,8 @@ void test_turning_auto_check_on_schedules_a_check()
     d.send(HttpMethod::Post, "/api/settings", {{"setting.upd-auto", "1"}}, kFromPage);
     d.esp.process();
     d.fakes.clock.advance(UpdateManager::kFirstCheckDelayMs + UpdateManager::kCheckJitterMs);
+    d.esp.process();
+    d.esp.process();
     d.esp.process();
     TEST_ASSERT_EQUAL(1, d.fakes.updates.fetches);
 }
