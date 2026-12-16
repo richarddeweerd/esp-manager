@@ -73,6 +73,27 @@ UpdateManager::UpdateManager(Clock& clock, System& system, Storage& storage, Set
 // Here, where UpdatesApi is complete.
 UpdateManager::~UpdateManager() = default;
 
+UpdateAdmission::Situation UpdateManager::situation() const
+{
+    return UpdateAdmission::Situation{*driver_,
+                                      hooks_.installedVersion ? hooks_.installedVersion() : "",
+                                      installedPending_, channel()};
+}
+
+void UpdateManager::logBlocked(const char* refusing, const std::string& reason,
+                               const std::string& version) const
+{
+    const std::string& offered = version.empty() ? offer_.info.version : version;
+    if (reason.empty())
+    {
+        log_.warn(kTag, "%s %s: the install condition doesn't allow it", refusing, offered.c_str());
+    }
+    else
+    {
+        log_.warn(kTag, "%s %s: %s", refusing, offered.c_str(), reason.c_str());
+    }
+}
+
 bool UpdateManager::setServer(const StringArg& url)
 {
     const bool https = url.rfind("https://", 0) == 0 && url.size() > 8 && url[8] != '/';
@@ -212,19 +233,19 @@ void UpdateManager::autoCheckChanged()
 
 UpdateManager& UpdateManager::setPublicKey(const char* pem)
 {
-    publicKey_ = (pem != nullptr && pem[0] != '\0') ? pem : nullptr;
+    admission_.publicKey = (pem != nullptr && pem[0] != '\0') ? pem : nullptr;
     return *this;
 }
 
 UpdateManager& UpdateManager::allowUnsigned()
 {
-    allowUnsigned_ = true;
+    admission_.allowUnsigned = true;
     return *this;
 }
 
 UpdateManager& UpdateManager::allowDowngrade()
 {
-    allowDowngrade_ = true;
+    admission_.allowDowngrade = true;
     return *this;
 }
 
@@ -280,23 +301,24 @@ UpdateManager& UpdateManager::setInstallCondition(std::function<bool()> conditio
 {
     if (!condition)
     {
-        installCondition_ = nullptr;
+        admission_.installCondition = nullptr;
         return *this;
     }
-    installCondition_ = [condition = std::move(condition)](std::string&) { return condition(); };
+    admission_.installCondition = [condition = std::move(condition)](std::string&)
+    { return condition(); };
     return *this;
 }
 
 UpdateManager&
 UpdateManager::setInstallCondition(std::function<bool(std::string& reason)> condition)
 {
-    installCondition_ = std::move(condition);
+    admission_.installCondition = std::move(condition);
     return *this;
 }
 
 UpdateManager& UpdateManager::setInstallCondition(std::nullptr_t)
 {
-    installCondition_ = nullptr;
+    admission_.installCondition = nullptr;
     return *this;
 }
 
@@ -405,7 +427,7 @@ void UpdateManager::begin()
     begun_ = true;
     begunAtMs_ = clock_.nowMs();
     loadRecord();
-    if (driver_ != nullptr && allowUnsigned_ && publicKey_ == nullptr)
+    if (driver_ != nullptr && admission_.allowUnsigned && admission_.publicKey == nullptr)
     {
         log_.warn(kTag, "unsigned firmware updates are allowed; set a Public Key for production");
     }
@@ -450,8 +472,8 @@ void UpdateManager::writeStatus(UpdateStatus& status) const
     status.upload = driver_ != nullptr && allowUpload_;
     status.state = state_;
     status.channel = channel();
-    status.available = available_.version;
-    status.downgrade = available_.downgrade;
+    status.available = offer_.info.version;
+    status.downgrade = offer_.info.downgrade;
     status.progress = percent_;
     status.pending = awaitingConfirm_;
     status.last = record_;
@@ -471,13 +493,13 @@ void UpdateManager::writeJson(JsonWriter& json) const
         .key("available")
         .beginObject()
         .key("version")
-        .string(available_.version)
+        .string(offer_.info.version)
         .key("notes")
-        .string(available_.notes)
+        .string(offer_.info.notes)
         .key("size")
-        .number(static_cast<int64_t>(available_.size))
+        .number(static_cast<int64_t>(offer_.info.size))
         .key("downgrade")
-        .boolean(available_.downgrade)
+        .boolean(offer_.info.downgrade)
         .endObject()
         .key("autoCheck")
         .boolean(autoCheck())
@@ -589,15 +611,11 @@ void UpdateManager::process()
         break;
     case UpdateState::Available:
         // While the install condition says no, an automatic install waits quietly; startInstall()
-        // returns without an error and it's tried again on the next process().
+        // refuses without an error and it's tried again on the next process().
         if (installPolicy() == InstallPolicy::Install && !autoInstallTried_ && connected)
         {
-            std::string reason;
-            if (installAllowed(reason))
-            {
-                autoInstallTried_ = true;
-                startInstall(UpdateMethod::Automatic);
-            }
+            const UpdateStart start = startInstall(UpdateMethod::Automatic);
+            autoInstallTried_ = start.error != UpdateErrorCode::Blocked;
         }
         break;
     case UpdateState::Idle:
@@ -741,8 +759,8 @@ void UpdateManager::finishCheck(const UpdateDriver::Status& status)
 void UpdateManager::judgeCheck(const UpdateDriver::Status& status)
 {
     // Unless the Manifest offers an update, what was available before is gone.
-    const UpdateInfo previous = available_;
-    available_ = UpdateInfo();
+    const UpdateInfo previous = offer_.info;
+    offer_.info = UpdateInfo();
     state_ = UpdateState::Idle;
     if (status.state == UpdateDriver::JobState::Failed)
     {
@@ -751,7 +769,7 @@ void UpdateManager::judgeCheck(const UpdateDriver::Status& status)
                                          : status.error;
         if (!previous.version.empty())
         {
-            available_ = previous;
+            offer_.info = previous;
             state_ = UpdateState::Available;
         }
         fail(code, "", status.httpStatus);
@@ -764,31 +782,21 @@ void UpdateManager::judgeCheck(const UpdateDriver::Status& status)
         fail(UpdateErrorCode::ManifestInvalid, "");
         return;
     }
-    // Nothing in the Manifest counts before its signature is checked.
-    if (publicKey_ != nullptr && !signatureValid(*manifest))
+    const UpdateAdmission::Verdict verdict =
+        admission_.judge(*manifest, OfferSource::Server, situation());
+    if (verdict.kind == UpdateAdmission::Verdict::Kind::NotNewer)
     {
         return;
     }
-    const Offer offer = judge(*manifest);
-    switch (offer)
+    if (!verdict)
     {
-    case Offer::InstalledInvalid:
-    case Offer::VersionsInvalid:
-        fail(UpdateErrorCode::VersionInvalid, manifest->version);
+        // A signature that doesn't hold says nothing about the version.
+        const bool signature = verdict.error == UpdateErrorCode::Unsigned ||
+                               verdict.error == UpdateErrorCode::SignatureInvalid;
+        fail(verdict.error, signature ? "" : manifest->version);
         return;
-    case Offer::TooOld:
-        fail(UpdateErrorCode::TooOld, manifest->version);
-        return;
-    case Offer::NotNewer:
-        log_.info(kTag, "up to date (%s, offered %s)",
-                  hooks_.installedVersion ? hooks_.installedVersion().c_str() : "",
-                  manifest->version.c_str());
-        return;
-    case Offer::Update:
-    case Offer::Downgrade:
-        break;
     }
-    const bool downgrade = offer == Offer::Downgrade;
+    const bool downgrade = verdict.downgrade;
     const std::string imageUrl = resolveUrl(manifestUrl(), manifest->url);
     if (imageUrl.empty())
     {
@@ -796,115 +804,22 @@ void UpdateManager::judgeCheck(const UpdateDriver::Status& status)
         fail(UpdateErrorCode::ManifestInvalid, manifest->version);
         return;
     }
-    manifest_ = *manifest;
-    imageUrl_ = imageUrl;
-    available_.version = manifest_.version;
-    available_.notes = manifest_.notes;
-    available_.size = manifest_.size;
-    available_.downgrade = downgrade;
+    offer_.manifest = *manifest;
+    offer_.imageUrl = imageUrl;
+    offer_.source = OfferSource::Server;
+    offer_.info.version = offer_.manifest.version;
+    offer_.info.notes = offer_.manifest.notes;
+    offer_.info.size = offer_.manifest.size;
+    offer_.info.downgrade = downgrade;
     state_ = UpdateState::Available;
     log_.info(kTag, "%s available: %s -> %s", downgrade ? "downgrade" : "update",
               hooks_.installedVersion ? hooks_.installedVersion().c_str() : "",
-              available_.version.c_str());
-    if (announced_ != available_.version)
+              offer_.info.version.c_str());
+    if (announced_ != offer_.info.version)
     {
-        announced_ = available_.version;
-        events_.raiseUpdateAvailable(available_);
+        announced_ = offer_.info.version;
+        events_.raiseUpdateAvailable(offer_.info);
     }
-}
-
-UpdateManager::Offer UpdateManager::judge(const Manifest& manifest) const
-{
-    const std::string installedText = hooks_.installedVersion ? hooks_.installedVersion() : "";
-    const std::optional<SemVer> installed = SemVer::parse(installedText);
-    if (!installed)
-    {
-        log_.error(kTag,
-                   "the firmware version \"%s\" isn't a SemVer version; set it with "
-                   "esp.setFirmwareVersion()",
-                   installedText.c_str());
-        return Offer::InstalledInvalid;
-    }
-    const std::optional<SemVer> offered = SemVer::parse(manifest.version);
-    std::optional<SemVer> minimum;
-    if (!manifest.minimumVersion.empty())
-    {
-        minimum = SemVer::parse(manifest.minimumVersion);
-    }
-    const std::optional<std::vector<std::string>> downgradeFrom = manifest.downgradeVersions();
-    if (!offered || (!manifest.minimumVersion.empty() && !minimum) || !downgradeFrom)
-    {
-        log_.error(kTag,
-                   "the Manifest's version \"%s\", minimumVersion or downgradeFrom isn't valid",
-                   manifest.version.c_str());
-        return Offer::VersionsInvalid;
-    }
-    const int order = SemVer::compare(*offered, *installed);
-    bool downgrade = false;
-    if (order < 0)
-    {
-        // Only a downgrade both sides agreed to, from this very version.
-        bool named = false;
-        for (const std::string& version : *downgradeFrom)
-        {
-            named = named || version == installedText;
-        }
-        if (named && !allowDowngrade_)
-        {
-            log_.info(kTag, "the Manifest offers a downgrade to %s; allowDowngrade() isn't set",
-                      manifest.version.c_str());
-        }
-        downgrade = named && allowDowngrade_;
-    }
-    if ((order <= 0 && !downgrade) || manifest.version == installedPending_)
-    {
-        return Offer::NotNewer;
-    }
-    if (minimum && SemVer::compare(*installed, *minimum) < 0)
-    {
-        log_.warn(kTag, "%s can't update to %s, which needs at least %s", installedText.c_str(),
-                  manifest.version.c_str(), manifest.minimumVersion.c_str());
-        return Offer::TooOld;
-    }
-    return downgrade ? Offer::Downgrade : Offer::Update;
-}
-
-bool UpdateManager::signatureValid(const Manifest& manifest)
-{
-    if (manifest.manifestSignature.empty())
-    {
-        log_.error(kTag, "refusing the Manifest: it has no manifestSignature (sign it with "
-                         "scripts/sign-firmware.py from EspManager 0.7.0 or later)");
-        fail(UpdateErrorCode::Unsigned, "");
-        return false;
-    }
-    const std::optional<std::vector<uint8_t>> signature = decodeBase64(manifest.manifestSignature);
-    const Sha256Digest digest = sha256(signedStatement(manifest, channel()));
-    if (!signature || !driver_->verifySignature(publicKey_, digest, *signature))
-    {
-        log_.error(kTag,
-                   "refusing the Manifest: its signature doesn't match the Public Key for "
-                   "channel %s",
-                   channel().c_str());
-        fail(UpdateErrorCode::SignatureInvalid, "");
-        return false;
-    }
-    return true;
-}
-
-bool UpdateManager::installAllowed(std::string& reason) const
-{
-    reason.clear();
-    if (!installCondition_ || installCondition_(reason))
-    {
-        reason.clear();
-        return true;
-    }
-    if (reason.size() > kMaxReasonLength)
-    {
-        reason.resize(kMaxReasonLength);
-    }
-    return false;
 }
 
 UpdateStart UpdateManager::startInstall(UpdateMethod method)
@@ -920,46 +835,23 @@ UpdateStart UpdateManager::startInstall(UpdateMethod method)
         return notReady("not connected");
     }
     // The install condition guards every install, also one the Owner or the sketch asks for.
-    // A refusal isn't an install attempt: the history record keeps the last real one.
-    std::string reason;
-    if (!installAllowed(reason))
+    // A refusal isn't an install attempt: the history record keeps the last real one. While it
+    // refuses, an automatic install waits quietly and is tried again on the next process().
+    const UpdateAdmission::Verdict verdict = admission_.admit(offer_, situation());
+    if (verdict.error == UpdateErrorCode::Blocked)
     {
-        if (method == UpdateMethod::Manual)
+        if (method != UpdateMethod::Automatic)
         {
-            if (reason.empty())
-            {
-                log_.warn(kTag, "refusing to install %s: the install condition doesn't allow it",
-                          available_.version.c_str());
-            }
-            else
-            {
-                log_.warn(kTag, "refusing to install %s: %s", available_.version.c_str(),
-                          reason.c_str());
-            }
-            fail(UpdateErrorCode::Blocked, available_.version, 0, reason);
+            logBlocked("refusing to install", verdict.reason);
+            fail(UpdateErrorCode::Blocked, offer_.info.version, 0, verdict.reason);
         }
-        return refused(UpdateErrorCode::Blocked, reason);
+        return refused(UpdateErrorCode::Blocked, verdict.reason);
     }
     method_ = method;
-    if (publicKey_ == nullptr && !allowUnsigned_)
+    if (!verdict)
     {
-        log_.error(kTag, "refusing to install: no Public Key set (setPublicKey())");
-        failInstall(UpdateErrorCode::Unsigned);
-        return refused(UpdateErrorCode::Unsigned);
-    }
-    const size_t slot = driver_->slotSize();
-    if (slot == 0)
-    {
-        log_.error(kTag, "refusing to install: the partition table has no second OTA slot");
-        failInstall(UpdateErrorCode::NoOtaPartition);
-        return refused(UpdateErrorCode::NoOtaPartition);
-    }
-    if (available_.size > slot)
-    {
-        log_.error(kTag, "refusing to install: %lu bytes don't fit the %lu-byte OTA slot",
-                   static_cast<unsigned long>(available_.size), static_cast<unsigned long>(slot));
-        failInstall(UpdateErrorCode::NoSpace);
-        return refused(UpdateErrorCode::NoSpace);
+        failInstall(verdict.error);
+        return refused(verdict.error);
     }
     if (waitsForListeners())
     {
@@ -976,7 +868,7 @@ UpdateStart UpdateManager::startDownload()
         failInstall(UpdateErrorCode::LowMemory);
         return refused(UpdateErrorCode::LowMemory);
     }
-    if (!driver_->download(request(imageUrl_), available_.size))
+    if (!driver_->download(request(offer_.imageUrl), offer_.info.size))
     {
         return busyNow();
     }
@@ -985,13 +877,13 @@ UpdateStart UpdateManager::startDownload()
         activity_ = UpdateActivity::Download;
         events_.raiseUpdateStarting(UpdateActivity::Download);
     }
-    log_.info(kTag, "downloading %s from %s", available_.version.c_str(),
-              withoutQuery(imageUrl_).c_str());
+    log_.info(kTag, "downloading %s from %s", offer_.info.version.c_str(),
+              withoutQuery(offer_.imageUrl).c_str());
     state_ = UpdateState::Downloading;
     percent_ = 0;
     progressSent_ = false;
     lastProgressMs_ = clock_.nowMs();
-    events_.raiseUpdateStarted(available_);
+    events_.raiseUpdateStarted(offer_.info);
     return started();
 }
 
@@ -1017,9 +909,9 @@ void UpdateManager::processDownload(const UpdateDriver::Status& status)
     const uint64_t now = clock_.nowMs();
     const bool done = status.state == UpdateDriver::JobState::Done;
     uint8_t percent = 100;
-    if (!done && available_.size > 0)
+    if (!done && offer_.info.size > 0)
     {
-        const uint64_t scaled = static_cast<uint64_t>(status.bytes) * 100 / available_.size;
+        const uint64_t scaled = static_cast<uint64_t>(status.bytes) * 100 / offer_.info.size;
         percent = static_cast<uint8_t>(scaled > 99 ? 99 : scaled);
     }
     if (percent != percent_ || (done && !progressSent_))
@@ -1041,22 +933,22 @@ void UpdateManager::processDownload(const UpdateDriver::Status& status)
 void UpdateManager::finishInstall()
 {
     const UpdateDriver::Status status = driver_->status();
-    if (status.bytes != available_.size)
+    if (status.bytes != offer_.info.size)
     {
         log_.error(kTag, "got %lu bytes, the Manifest says %lu",
                    static_cast<unsigned long>(status.bytes),
-                   static_cast<unsigned long>(available_.size));
+                   static_cast<unsigned long>(offer_.info.size));
         failInstall(UpdateErrorCode::SizeMismatch);
         return;
     }
     // The Manifest's signature, checked before downloading, covers this hash.
-    if (toHex(driver_->sha256()) != manifest_.sha256)
+    if (toHex(driver_->sha256()) != offer_.manifest.sha256)
     {
         log_.error(kTag, "the image's SHA-256 doesn't match the Manifest");
         failInstall(UpdateErrorCode::HashMismatch);
         return;
     }
-    if (publicKey_ == nullptr)
+    if (admission_.publicKey == nullptr)
     {
         log_.warn(kTag, "installing an unsigned image");
     }
@@ -1070,15 +962,15 @@ void UpdateManager::finishInstall()
     record_ = UpdateRecord();
     record_.outcome = UpdateOutcome::Pending;
     record_.fromVersion = hooks_.installedVersion ? hooks_.installedVersion() : "";
-    record_.toVersion = available_.version;
+    record_.toVersion = offer_.info.version;
     record_.method = method_;
     record_.epoch = hooks_.epoch ? hooks_.epoch() : 0;
-    record_.downgrade = available_.downgrade;
+    record_.downgrade = offer_.info.downgrade;
     saveRecord();
-    log_.info(kTag, "installed %s", available_.version.c_str());
-    events_.raiseUpdateCompleted(available_);
+    log_.info(kTag, "installed %s", offer_.info.version.c_str());
+    events_.raiseUpdateCompleted(offer_.info);
     endActivity();
-    installedPending_ = available_.version;
+    installedPending_ = offer_.info.version;
     if (restartAfterInstall_)
     {
         state_ = UpdateState::Restarting;
@@ -1087,7 +979,7 @@ void UpdateManager::finishInstall()
     else
     {
         state_ = UpdateState::Idle;
-        available_ = UpdateInfo();
+        offer_.info = UpdateInfo();
     }
 }
 
@@ -1124,62 +1016,40 @@ UpdateManager::UploadStart UpdateManager::startUpload(const std::optional<Manife
         log_.error(kTag, "refusing the upload: its Manifest fields are missing or malformed");
         return refuseWith(UpdateErrorCode::ManifestInvalid, "");
     }
-    // Nothing in the Manifest counts before its signature is checked.
-    if (publicKey_ == nullptr && !allowUnsigned_)
-    {
-        log_.error(kTag, "refusing the upload: no Public Key set (setPublicKey())");
-        return refuseWith(UpdateErrorCode::Unsigned, manifest->version);
-    }
-    if (publicKey_ != nullptr && !signatureValid(*manifest))
-    {
-        answer.start = refused(lastError_.code);
-        return answer;
-    }
-    const Offer offer = judge(*manifest);
-    if (offer == Offer::InstalledInvalid || offer == Offer::VersionsInvalid)
-    {
-        return refuseWith(UpdateErrorCode::VersionInvalid, manifest->version);
-    }
-    if (offer == Offer::NotNewer)
+    Offer offer;
+    offer.manifest = *manifest;
+    offer.source = OfferSource::Upload;
+    offer.info.version = manifest->version;
+    offer.info.notes = manifest->notes;
+    offer.info.size = manifest->size;
+    const UpdateAdmission::Situation now = situation();
+    UpdateAdmission::Verdict verdict = admission_.judge(*manifest, OfferSource::Upload, now);
+    if (verdict.kind == UpdateAdmission::Verdict::Kind::NotNewer)
     {
         // Like a check that finds nothing newer: no onUpdateFailed.
-        log_.warn(kTag, "refusing the upload of %s: it isn't newer than %s",
-                  manifest->version.c_str(),
-                  hooks_.installedVersion ? hooks_.installedVersion().c_str() : "");
         answer.start = refused(UpdateErrorCode::None);
         answer.notNewer = true;
         return answer;
     }
-    if (offer == Offer::TooOld)
+    // A signature that doesn't hold says nothing about the version.
+    const bool signature = !verdict;
+    if (verdict)
     {
-        return refuseWith(UpdateErrorCode::TooOld, manifest->version);
+        offer.info.downgrade = verdict.downgrade;
+        verdict = admission_.admit(offer, now);
     }
-    std::string reason;
-    if (!installAllowed(reason))
+    if (!verdict)
     {
-        log_.warn(kTag, "refusing the upload of %s: %s", manifest->version.c_str(),
-                  reason.empty() ? "the install condition doesn't allow it" : reason.c_str());
-        fail(UpdateErrorCode::Blocked, manifest->version, 0, reason);
-        answer.start = refused(UpdateErrorCode::Blocked, reason);
+        if (verdict.error == UpdateErrorCode::Blocked)
+        {
+            logBlocked("refusing the upload of", verdict.reason, manifest->version);
+        }
+        const bool signatureError =
+            signature && (verdict.error == UpdateErrorCode::Unsigned ||
+                          verdict.error == UpdateErrorCode::SignatureInvalid);
+        fail(verdict.error, signatureError ? "" : manifest->version, 0, verdict.reason);
+        answer.start = refused(verdict.error, verdict.reason);
         return answer;
-    }
-    const size_t slot = driver_->slotSize();
-    if (slot == 0)
-    {
-        log_.error(kTag, "refusing the upload: the partition table has no second OTA slot");
-        return refuseWith(UpdateErrorCode::NoOtaPartition, manifest->version);
-    }
-    if (manifest->size > slot)
-    {
-        log_.error(kTag, "refusing the upload: %lu bytes don't fit the %lu-byte OTA slot",
-                   static_cast<unsigned long>(manifest->size), static_cast<unsigned long>(slot));
-        return refuseWith(UpdateErrorCode::NoSpace, manifest->version);
-    }
-    if (system_.freeHeap() < kMinFreeHeapUpload)
-    {
-        log_.error(kTag, "refusing the upload: only %lu bytes of heap free",
-                   static_cast<unsigned long>(system_.freeHeap()));
-        return refuseWith(UpdateErrorCode::LowMemory, manifest->version);
     }
 
     // The token is a secret: it goes to the driver and into the page's answer, nowhere else.
@@ -1191,15 +1061,8 @@ UpdateManager::UploadStart UpdateManager::startUpload(const std::optional<Manife
         return answer;
     }
     stateBeforeUpload_ = state_;
-    availableBeforeUpload_ = available_;
-    manifestBeforeUpload_ = manifest_;
-    imageUrlBeforeUpload_ = imageUrl_;
-    manifest_ = *manifest;
-    imageUrl_.clear();
-    available_.version = manifest_.version;
-    available_.notes = manifest_.notes;
-    available_.size = manifest_.size;
-    available_.downgrade = offer == Offer::Downgrade;
+    offerBeforeUpload_ = offer_;
+    offer_ = offer;
     method_ = UpdateMethod::Upload;
     state_ = UpdateState::Receiving;
     percent_ = 0;
@@ -1207,9 +1070,9 @@ UpdateManager::UploadStart UpdateManager::startUpload(const std::optional<Manife
     uploadStartedMs_ = clock_.nowMs();
     lastProgressMs_ = uploadStartedMs_;
     log_.info(kTag, "waiting for the upload of %s (%lu bytes) on port %u",
-              available_.version.c_str(), static_cast<unsigned long>(available_.size),
+              offer_.info.version.c_str(), static_cast<unsigned long>(offer_.info.size),
               static_cast<unsigned>(uploadPort_));
-    events_.raiseUpdateStarted(available_);
+    events_.raiseUpdateStarted(offer_.info);
     answer.start = started();
     answer.port = uploadPort_;
     return answer;
@@ -1264,20 +1127,18 @@ void UpdateManager::failInstall(UpdateErrorCode code)
     record_ = UpdateRecord();
     record_.outcome = UpdateOutcome::Failed;
     record_.fromVersion = hooks_.installedVersion ? hooks_.installedVersion() : "";
-    record_.toVersion = available_.version;
+    record_.toVersion = offer_.info.version;
     record_.method = method_;
     record_.error = code;
     record_.epoch = hooks_.epoch ? hooks_.epoch() : 0;
-    record_.downgrade = available_.downgrade;
+    record_.downgrade = offer_.info.downgrade;
     saveRecord();
-    const std::string version = available_.version;
+    const std::string version = offer_.info.version;
     if (method_ == UpdateMethod::Upload)
     {
         // Back to what the Update Server offered before, if anything.
         state_ = stateBeforeUpload_;
-        available_ = availableBeforeUpload_;
-        manifest_ = manifestBeforeUpload_;
-        imageUrl_ = imageUrlBeforeUpload_;
+        offer_ = offerBeforeUpload_;
     }
     else
     {

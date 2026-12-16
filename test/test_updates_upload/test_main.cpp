@@ -405,33 +405,6 @@ void test_an_unsigned_upload_is_refused()
     TEST_ASSERT_EQUAL(UpdateErrorCode::Unsigned, d.failures.back().code);
 }
 
-void test_an_upload_signed_for_another_channel_is_refused()
-{
-    Device d;
-    d.begin();
-    Upload upload;
-    upload.channel = "beta";
-    d.assertRefused(d.upload(upload), 409, "signature-invalid");
-    TEST_ASSERT_EQUAL(UpdateErrorCode::SignatureInvalid, d.failures.back().code);
-    TEST_ASSERT_TRUE(d.fakes.log.contains("doesn't match the Public Key for channel stable"));
-}
-
-void test_a_tampered_field_breaks_the_signature()
-{
-    Device d;
-    d.begin();
-    HttpRequest::Fields form = Upload().fields();
-    for (auto& entry : form)
-    {
-        if (entry.first == "notes")
-        {
-            entry.second = "Worse";
-        }
-    }
-    d.assertRefused(d.send(HttpMethod::Post, "/api/updates/upload", form, kFromPage), 409,
-                    "signature-invalid");
-}
-
 void test_without_a_public_key_uploads_are_refused_unless_unsigned_is_allowed()
 {
     {
@@ -508,14 +481,7 @@ void test_bad_versions_are_refused()
     TEST_ASSERT_EQUAL(UpdateErrorCode::VersionInvalid, d.failures.back().code);
 }
 
-void test_an_installed_version_that_isnt_semver_is_refused()
-{
-    Device d;
-    d.esp.setFirmwareVersion("dev build");
-    d.begin();
-    d.assertRefused(d.upload(), 400, "version-invalid");
-}
-
+// Signature, version and space cases are in test_update_admission; these check the answers.
 void test_a_too_old_device_is_refused()
 {
     Device d;
@@ -754,13 +720,10 @@ int main()
     RUN_TEST(test_an_image_that_started_in_time_may_take_longer);
     RUN_TEST(test_missing_or_malformed_fields_are_refused);
     RUN_TEST(test_an_unsigned_upload_is_refused);
-    RUN_TEST(test_an_upload_signed_for_another_channel_is_refused);
-    RUN_TEST(test_a_tampered_field_breaks_the_signature);
     RUN_TEST(test_without_a_public_key_uploads_are_refused_unless_unsigned_is_allowed);
     RUN_TEST(test_the_same_or_an_older_version_is_refused);
     RUN_TEST(test_a_downgrade_follows_the_signed_rules);
     RUN_TEST(test_bad_versions_are_refused);
-    RUN_TEST(test_an_installed_version_that_isnt_semver_is_refused);
     RUN_TEST(test_a_too_old_device_is_refused);
     RUN_TEST(test_space_memory_and_slots_are_checked);
     RUN_TEST(test_the_install_condition_applies_to_uploads);

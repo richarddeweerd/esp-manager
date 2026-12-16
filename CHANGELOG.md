@@ -11,6 +11,7 @@ All notable changes to this project are documented here. The format follows [Kee
 ### Changed
 
 - Every POST to the device's web pages needs the header `X-Requested-With: EspManager`, which the pages send, so another site's page can't make the Owner's browser post to the device. The Provisioning Portal's `POST /api/connect` now needs it too. Scripts that post to it must send the header (#70).
+- Updates from the Update Server and uploaded files now go through the same checks in the same order: signature, version rules, `minimumVersion`, Public Key, OTA slot, space, an upload's memory, and the install condition last. When several fail, the error reported can differ from before: the install condition is no longer asked about an update that would be refused anyway, and an upload without a Public Key reports a version problem (`not-newer`, `version-invalid`, `too-old`) before `unsigned` (#73).
 
 ### Fixed
 
