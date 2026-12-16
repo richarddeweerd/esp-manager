@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-16
+
+The update code and the web pages' request checks reorganised after an architecture review, with `check()` and `install()` now saying why they didn't start. Sketches written for 1.0 and 1.1 keep compiling; read *Changed* if a script posts to the Provisioning Portal or a sketch relies on `check()` refusing for memory at once.
+
 ### Added
 
 - `esp.updates().check()` and `install()` return an `UpdateStart` saying why they didn't start: `NotReady` with a reason, `Busy`, `NothingAvailable`, or `Refused` with the `UpdateError` code (and the install condition's reason). It converts to `bool`, true when started, so sketches that test the result as before keep working (#72).
@@ -211,7 +215,8 @@ The first release: connecting, setup from a phone and an optional management pag
 - Examples: `Basic`, and `Button`, which opens the Provisioning Portal on a short press of the BOOT button and starts a Network Reset or Factory Reset when it's held (#20).
 - Hardware interfaces (`WifiDriver`, `Storage`, `Clock`, `HttpServer`, `LogSink`, `System`) with ESP32 implementations, fakes and host unit tests, plus on-device tests and the scripts to build and run them (#3, #28).
 
-[Unreleased]: https://github.com/richarddeweerd/esp-manager/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/richarddeweerd/esp-manager/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/richarddeweerd/esp-manager/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/richarddeweerd/esp-manager/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/richarddeweerd/esp-manager/compare/v0.11.0...v1.0.0
 [0.11.0]: https://github.com/richarddeweerd/esp-manager/compare/v0.10.0...v0.11.0
