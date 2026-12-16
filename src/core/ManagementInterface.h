@@ -109,8 +109,6 @@ public:
     // 8 to 63 printable ASCII characters.
     static bool isValidPassword(const StringArg& password);
 
-    using RouteHandler = std::function<void(const HttpRequest&, HttpServer&)>;
-
     // True while it answers requests.
     bool active() const
     {
@@ -119,13 +117,6 @@ public:
 
 private:
     friend class EspManager;
-    friend class UpdateManager;
-
-    // Adds a route behind the password, for a part that only exists in some sketches (firmware
-    // updates). A POST, like the Device tab's buttons, must also carry the pages' header
-    // (WebRoutes). Call it before begin(). `name` is for the log.
-    void addRoute(HttpMethod method, const std::string& path, const char* name,
-                  RouteHandler handler);
 
     // Driven by EspManager.
     void begin();
@@ -139,15 +130,6 @@ private:
     void registerAction(const char* path, const char* name,
                         std::function<void()> Actions::* action);
     std::string storedId() const;
-
-    struct ExtraRoute
-    {
-        HttpMethod method;
-        std::string path;
-        const char* name;
-        RouteHandler handler;
-    };
-    std::vector<ExtraRoute> extraRoutes_;
 
     WebRoutes& routes_;
     SavedNetworksApi& networksApi_;

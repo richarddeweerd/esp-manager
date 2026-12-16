@@ -101,6 +101,24 @@ const char* toString(UpdateMethod method)
     return "manual";
 }
 
+const char* toString(UpdateStart::Kind kind)
+{
+    switch (kind)
+    {
+    case UpdateStart::Kind::Started:
+        return "started";
+    case UpdateStart::Kind::Busy:
+        return "busy";
+    case UpdateStart::Kind::NotReady:
+        return "not-ready";
+    case UpdateStart::Kind::NothingAvailable:
+        return "nothing-available";
+    case UpdateStart::Kind::Refused:
+        return "refused";
+    }
+    return "";
+}
+
 const char* toString(UpdateActivity activity)
 {
     switch (activity)

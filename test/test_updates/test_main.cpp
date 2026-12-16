@@ -23,6 +23,7 @@ using espmgr::UpdateManager;
 using espmgr::UpdateMethod;
 using espmgr::UpdateOutcome;
 using espmgr::UpdateProgress;
+using espmgr::UpdateStart;
 using espmgr::UpdateState;
 
 namespace
@@ -614,6 +615,83 @@ void test_install_without_a_public_key_is_refused_unless_allowed()
     TEST_ASSERT_TRUE(d.fakes.log.contains("installing an unsigned image"));
 }
 
+// check() and install() say why they didn't start (#72).
+void test_check_says_why_it_didnt_start()
+{
+    Device unset(false);
+    UpdateStart start = unset.updates().check();
+    TEST_ASSERT_EQUAL(UpdateStart::Kind::NotReady, start.kind);
+    TEST_ASSERT_EQUAL_STRING("not started", start.reason.c_str());
+    unset.connect();
+    start = unset.updates().check();
+    TEST_ASSERT_EQUAL(UpdateStart::Kind::NotReady, start.kind);
+    TEST_ASSERT_EQUAL_STRING("no Update Server", start.reason.c_str());
+
+    Device d;
+    d.esp.begin();
+    start = d.updates().check();
+    TEST_ASSERT_EQUAL(UpdateStart::Kind::NotReady, start.kind);
+    TEST_ASSERT_EQUAL_STRING("not connected", start.reason.c_str());
+    d.esp.process();
+    d.fakes.wifi.completeConnect(11);
+    d.esp.process();
+
+    d.fakes.system.heap = 30000;
+    start = d.updates().check();
+    TEST_ASSERT_EQUAL(UpdateStart::Kind::Refused, start.kind);
+    TEST_ASSERT_EQUAL(UpdateErrorCode::LowMemory, start.error);
+    TEST_ASSERT_FALSE(start);
+    d.fakes.system.heap = 80000;
+
+    start = d.updates().check();
+    TEST_ASSERT_EQUAL(UpdateStart::Kind::Started, start.kind);
+    TEST_ASSERT_TRUE(start);
+    // As a bool, too: sketches written for 1.1 keep compiling.
+    const bool again = d.updates().check();
+    TEST_ASSERT_FALSE(again);
+    TEST_ASSERT_EQUAL(UpdateStart::Kind::Busy, d.updates().check().kind);
+}
+
+void test_install_says_why_it_didnt_start()
+{
+    Device d;
+    TEST_ASSERT_EQUAL(UpdateStart::Kind::NotReady, d.updates().install().kind);
+    d.connect();
+    TEST_ASSERT_EQUAL(UpdateStart::Kind::NothingAvailable, d.updates().install().kind);
+    TEST_ASSERT_TRUE(d.updates().check());
+    TEST_ASSERT_EQUAL(UpdateStart::Kind::Busy, d.updates().install().kind);
+    d.esp.process();
+    d.fakes.updates.finishFetch(manifest("2.0.0"));
+    d.esp.process();
+    TEST_ASSERT_EQUAL(UpdateState::Available, d.updates().state());
+
+    d.updates().setInstallCondition(
+        [](std::string& reason)
+        {
+            reason = "heating is on";
+            return false;
+        });
+    UpdateStart start = d.updates().install();
+    TEST_ASSERT_EQUAL(UpdateStart::Kind::Refused, start.kind);
+    TEST_ASSERT_EQUAL(UpdateErrorCode::Blocked, start.error);
+    TEST_ASSERT_EQUAL_STRING("heating is on", start.reason.c_str());
+    d.updates().setInstallCondition(nullptr);
+
+    d.fakes.updates.slot = kSize - 1;
+    start = d.updates().install();
+    TEST_ASSERT_EQUAL(UpdateStart::Kind::Refused, start.kind);
+    TEST_ASSERT_EQUAL(UpdateErrorCode::NoSpace, start.error);
+    d.fakes.updates.slot = kSize;
+    d.fakes.system.heap = 30000;
+    TEST_ASSERT_EQUAL(UpdateErrorCode::LowMemory, d.updates().install().error);
+    d.fakes.system.heap = 80000;
+
+    TEST_ASSERT_EQUAL(UpdateStart::Kind::Started, d.updates().install().kind);
+    TEST_ASSERT_EQUAL(UpdateStart::Kind::Busy, d.updates().install().kind);
+    TEST_ASSERT_EQUAL_STRING("nothing-available",
+                             espmgr::toString(UpdateStart::Kind::NothingAvailable));
+}
+
 void test_install_checks_space_memory_and_partitions_first()
 {
     Device d;
@@ -1103,6 +1181,8 @@ int main()
     RUN_TEST(test_an_installed_downgrade_is_recorded);
     RUN_TEST(test_an_install_downloads_verifies_activates_and_restarts);
     RUN_TEST(test_install_without_a_public_key_is_refused_unless_allowed);
+    RUN_TEST(test_check_says_why_it_didnt_start);
+    RUN_TEST(test_install_says_why_it_didnt_start);
     RUN_TEST(test_install_checks_space_memory_and_partitions_first);
     RUN_TEST(test_a_wrong_size_or_hash_is_rejected);
     RUN_TEST(test_a_bad_signature_encoding_or_activation_failure_is_an_error);

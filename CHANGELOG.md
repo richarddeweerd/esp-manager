@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+
+- `esp.updates().check()` and `install()` return an `UpdateStart` saying why they didn't start: `NotReady` with a reason, `Busy`, `NothingAvailable`, or `Refused` with the `UpdateError` code (and the install condition's reason). It converts to `bool`, true when started, so sketches that test the result as before keep working (#72).
+
 ### Changed
 
 - Every POST to the device's web pages needs the header `X-Requested-With: EspManager`, which the pages send, so another site's page can't make the Owner's browser post to the device. The Provisioning Portal's `POST /api/connect` now needs it too. Scripts that post to it must send the header (#70).
@@ -11,6 +15,7 @@ All notable changes to this project are documented here. The format follows [Kee
 ### Fixed
 
 - A change to the Saved Networks refused in the Management Interface (no `X-Requested-With` header) answered "Use the setup page.", the Provisioning Portal's words. It now says "Use the management page.", like the Management Interface's other refusals (#70).
+- A sketch that reached `esp.updates()` for the first time after `begin()` had no Updates tab routes in the Management Interface (`/api/updates` answered 404). They are now there whenever `updates()` is first called (#72).
 
 ## [1.1.0] - 2026-12-14
 
