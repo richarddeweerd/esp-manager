@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/UpdateDriver.h"
+#include "core/UploadRequest.h"
 
 #include <esp_partition.h>
 
@@ -52,7 +53,7 @@ private:
     void run();
     void runHttp();
     void runReceive();
-    Served serve(int connection, UpdateErrorCode& error);
+    Served serve(int connection, UploadRequest& request, UpdateErrorCode& error);
     void finish(JobState state, UpdateErrorCode error);
 
     // Written by the caller before the task starts; read by the task.

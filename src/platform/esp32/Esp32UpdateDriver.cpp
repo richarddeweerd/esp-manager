@@ -1,5 +1,7 @@
 #include "platform/esp32/Esp32UpdateDriver.h"
 
+#include "core/UploadRequest.h"
+
 #include <esp_crt_bundle.h>
 #include <esp_heap_caps.h>
 #include <esp_http_client.h>
@@ -11,7 +13,6 @@
 #include <mbedtls/pk.h>
 #include <mbedtls/sha256.h>
 
-#include <cctype>
 #include <cerrno>
 #include <cstdlib>
 #include <cstring>
@@ -28,7 +29,6 @@ constexpr int kTimeoutMs = 15000;
 constexpr int kMaxRedirects = 3;
 constexpr size_t kChunk = 4096;
 // The upload's request line and headers may take this many bytes.
-constexpr size_t kMaxHeaders = 2048;
 // The receiver gives up on its own this long after receive(), in case nobody aborts it; the core
 // aborts an unused token after 60 s.
 constexpr int64_t kReceiveLimitMs = 70000;
@@ -104,35 +104,6 @@ private:
     bool open_ = false;
 };
 
-bool equalsIgnoreCase(const std::string& a, const char* b)
-{
-    const size_t length = std::strlen(b);
-    if (a.size() != length)
-    {
-        return false;
-    }
-    for (size_t i = 0; i < length; ++i)
-    {
-        if (std::tolower(static_cast<unsigned char>(a[i])) !=
-            std::tolower(static_cast<unsigned char>(b[i])))
-        {
-            return false;
-        }
-    }
-    return true;
-}
-
-// Compares in constant time, so the answer's timing doesn't give away the token.
-bool sameSecret(const std::string& a, const std::string& b)
-{
-    uint8_t difference = a.size() == b.size() ? 0 : 1;
-    for (size_t i = 0; i < a.size(); ++i)
-    {
-        difference |= static_cast<uint8_t>(a[i] ^ (i < b.size() ? b[i] : 0));
-    }
-    return difference == 0;
-}
-
 bool sendAll(int connection, const std::string& text)
 {
     size_t sent = 0;
@@ -146,97 +117,6 @@ bool sendAll(int connection, const std::string& text)
         sent += static_cast<size_t>(result);
     }
     return true;
-}
-
-// A request's line and headers.
-struct RequestHead
-{
-    std::string method;
-    std::string target;
-    std::string contentLength;
-    std::string origin;
-    bool chunked = false;
-    bool expectContinue = false;
-};
-
-// Parses what came before the blank line; false if it isn't an HTTP/1.x request.
-bool parseHead(const std::string& text, RequestHead& head)
-{
-    size_t lineEnd = text.find("\r\n");
-    const std::string line = text.substr(0, lineEnd);
-    const size_t first = line.find(' ');
-    const size_t second = line.find(' ', first + 1);
-    if (first == std::string::npos || second == std::string::npos ||
-        line.compare(second + 1, 7, "HTTP/1.") != 0)
-    {
-        return false;
-    }
-    head.method = line.substr(0, first);
-    head.target = line.substr(first + 1, second - first - 1);
-    while (lineEnd != std::string::npos && lineEnd + 2 < text.size())
-    {
-        const size_t start = lineEnd + 2;
-        lineEnd = text.find("\r\n", start);
-        const std::string header = text.substr(start, lineEnd - start);
-        const size_t colon = header.find(':');
-        if (colon == std::string::npos)
-        {
-            continue;
-        }
-        const std::string name = header.substr(0, colon);
-        size_t valueStart = colon + 1;
-        while (valueStart < header.size() && header[valueStart] == ' ')
-        {
-            ++valueStart;
-        }
-        std::string value = header.substr(valueStart);
-        while (!value.empty() && value.back() == ' ')
-        {
-            value.pop_back();
-        }
-        if (equalsIgnoreCase(name, "Content-Length"))
-        {
-            head.contentLength = value;
-        }
-        else if (equalsIgnoreCase(name, "Origin"))
-        {
-            head.origin = value;
-        }
-        else if (equalsIgnoreCase(name, "Transfer-Encoding"))
-        {
-            head.chunked = true;
-        }
-        else if (equalsIgnoreCase(name, "Expect"))
-        {
-            head.expectContinue = equalsIgnoreCase(value, "100-continue");
-        }
-    }
-    return true;
-}
-
-// The Management Interface runs on port 80, so its origin is "http://<host>" without a port. Only
-// such an origin may read the answer across ports.
-std::string allowedOrigin(const std::string& origin)
-{
-    if (origin.size() > 200 || origin.rfind("http://", 0) != 0 || origin.size() == 7)
-    {
-        return std::string();
-    }
-    for (size_t i = 7; i < origin.size(); ++i)
-    {
-        const char c = origin[i];
-        if (c == ':' || c == '/' || c <= ' ' || c == 0x7f)
-        {
-            return std::string();
-        }
-    }
-    return origin;
-}
-
-std::string corsHeaders(const std::string& origin)
-{
-    return origin.empty() ? std::string()
-                          : "Access-Control-Allow-Origin: " + origin + "\r\nVary: Origin\r\n";
 }
 
 }  // namespace
@@ -532,14 +412,14 @@ void Esp32UpdateDriver::runReceive()
         const Ipv4Address peerAddress(static_cast<uint8_t>(from >> 24),
                                       static_cast<uint8_t>(from >> 16),
                                       static_cast<uint8_t>(from >> 8), static_cast<uint8_t>(from));
-        // Only the browser that asked for the token may send the image.
-        if (peerAddress == client_)
+        UploadRequest request(token_, limit_, client_);
+        if (request.fromClient(peerAddress))
         {
             const timeval idle = {0, kPollMs * 1000};
             setsockopt(connection, SOL_SOCKET, SO_RCVTIMEO, &idle, sizeof(idle));
             const timeval sendWait = {kIdleMs / 1000, 0};
             setsockopt(connection, SOL_SOCKET, SO_SNDTIMEO, &sendWait, sizeof(sendWait));
-            served = serve(connection, error) == Served::Upload;
+            served = serve(connection, request, error) == Served::Upload;
         }
         close(connection);
     }
@@ -550,7 +430,9 @@ void Esp32UpdateDriver::runReceive()
     finish(error == UpdateErrorCode::None ? JobState::Done : JobState::Failed, error);
 }
 
-Esp32UpdateDriver::Served Esp32UpdateDriver::serve(int connection, UpdateErrorCode& error)
+// The decisions are UploadRequest's; this reads, answers and writes the image.
+Esp32UpdateDriver::Served Esp32UpdateDriver::serve(int connection, UploadRequest& request,
+                                                   UpdateErrorCode& error)
 {
     char* const buffer = chunk_.get();
     // Waits for data, looking at abort() now and then; false on silence, a closed connection or
@@ -579,66 +461,45 @@ Esp32UpdateDriver::Served Esp32UpdateDriver::serve(int connection, UpdateErrorCo
 
     // The request line and headers.
     std::string text;
-    size_t headEnd = std::string::npos;
-    while (headEnd == std::string::npos)
+    UploadRequest::Decision decision = request.decide(text);
+    while (decision == UploadRequest::Decision::Incomplete)
     {
         int got = 0;
-        if (text.size() >= kMaxHeaders || !receiveSome(kMaxHeaders - text.size(), got))
+        if (!receiveSome(UploadRequest::kMaxHead - text.size(), got))
         {
             return Served::Ignored;
         }
         text.append(buffer, static_cast<size_t>(got));
-        headEnd = text.find("\r\n\r\n");
+        decision = request.decide(text);
     }
-    RequestHead head;
-    if (!parseHead(text.substr(0, headEnd + 2), head))
+    if (decision == UploadRequest::Decision::Preflight)
     {
+        sendAll(connection, request.preflightReply());
         return Served::Ignored;
     }
-    const std::string expected = "/upload?token=";
-    if (head.target.size() != expected.size() + token_.size() ||
-        head.target.compare(0, expected.size(), expected) != 0 ||
-        !sameSecret(head.target.substr(expected.size()), token_))
-    {
-        return Served::Ignored;
-    }
-    const std::string cors = corsHeaders(allowedOrigin(head.origin));
-    if (head.method == "OPTIONS")
-    {
-        // The page's preflight for a cross-port POST; the token stays valid.
-        sendAll(connection, "HTTP/1.1 204 No Content\r\n" + cors +
-                                "Access-Control-Allow-Methods: POST\r\n"
-                                "Access-Control-Allow-Headers: Content-Type\r\n"
-                                "Access-Control-Max-Age: 60\r\n"
-                                "Content-Length: 0\r\nConnection: close\r\n\r\n");
-        return Served::Ignored;
-    }
-    char* end = nullptr;
-    const unsigned long length = std::strtoul(head.contentLength.c_str(), &end, 10);
-    if (head.method != "POST" || head.chunked || head.contentLength.empty() || *end != '\0' ||
-        length != limit_)
+    if (decision != UploadRequest::Decision::Accept)
     {
         return Served::Ignored;
     }
 
     // From here on the token is used up: this is the upload, and it succeeds or fails.
-    if (head.expectContinue)
+    if (request.expectsContinue())
     {
-        sendAll(connection, "HTTP/1.1 100 Continue\r\n\r\n");
+        sendAll(connection, UploadRequest::continueReply());
     }
     OtaWriter writer;
     error = writer.begin(limit_, partition_);
     size_t total = 0;
     if (error == UpdateErrorCode::None)
     {
-        const size_t early = text.size() - (headEnd + 4);
+        const size_t early = text.size() - request.bodyStart();
         if (early > limit_)
         {
             error = UpdateErrorCode::SizeMismatch;
         }
         else if (early > 0)
         {
-            error = writer.write(text.data() + headEnd + 4, early);
+            error = writer.write(text.data() + request.bodyStart(), early);
             total = early;
             bytes_.store(total);
         }
@@ -660,14 +521,7 @@ Esp32UpdateDriver::Served Esp32UpdateDriver::serve(int connection, UpdateErrorCo
     error = writer.end(error, hash_);
     downloaded_ = error == UpdateErrorCode::None;
 
-    const std::string answer = error == UpdateErrorCode::None
-                                   ? std::string("{\"ok\":true}")
-                                   : std::string("{\"error\":\"") + toString(error) + "\"}";
-    sendAll(connection,
-            std::string(error == UpdateErrorCode::None ? "HTTP/1.1 200 OK\r\n"
-                                                       : "HTTP/1.1 500 Internal Server Error\r\n") +
-                cors + "Content-Type: application/json\r\nContent-Length: " +
-                std::to_string(answer.size()) + "\r\nConnection: close\r\n\r\n" + answer);
+    sendAll(connection, request.finalReply(error));
     return Served::Upload;
 }
 
