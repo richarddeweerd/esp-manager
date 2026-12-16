@@ -37,7 +37,6 @@ public:
     };
 
     // Answers the request itself and returns false if it isn't allowed.
-    using Authorize = std::function<bool(const HttpRequest&)>;
 
     SavedNetworksApi(WebRoutes& routes, SavedNetworks& networks, WifiConnection& connection,
                      Logger& log)
@@ -48,7 +47,7 @@ public:
     SavedNetworksApi(const SavedNetworksApi&) = delete;
     SavedNetworksApi& operator=(const SavedNetworksApi&) = delete;
 
-    void registerRoutes(WebRoutes::Site site, Authorize authorize, Options options);
+    void registerRoutes(WebRoutes::Site site, Options options);
 
 private:
     void sendList();

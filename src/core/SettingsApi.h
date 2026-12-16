@@ -35,17 +35,15 @@ class SettingsApi
 public:
     using Fields = std::vector<std::pair<std::string, std::string>>;
     // Answers the request itself and returns false if it isn't allowed.
-    using Authorize = std::function<bool(const HttpRequest&)>;
 
-    SettingsApi(WebRoutes& routes, Settings& settings, Logger& log)
-        : routes_(routes), settings_(settings), log_(log)
+    SettingsApi(WebRoutes& routes, Settings& settings) : routes_(routes), settings_(settings)
     {
     }
 
     SettingsApi(const SettingsApi&) = delete;
     SettingsApi& operator=(const SettingsApi&) = delete;
 
-    void registerRoutes(WebRoutes::Site site, Authorize authorize);
+    void registerRoutes(WebRoutes::Site site);
 
     // The Settings fields in a request, as (key, value) for Settings::check() and apply().
     Fields fieldsFrom(const HttpRequest& request) const;
@@ -60,7 +58,6 @@ private:
 
     WebRoutes& routes_;
     Settings& settings_;
-    Logger& log_;
 };
 
 }  // namespace espmgr

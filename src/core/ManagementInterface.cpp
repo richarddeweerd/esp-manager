@@ -165,65 +165,48 @@ void ManagementInterface::process()
 void ManagementInterface::registerRoutes()
 {
     using Site = WebRoutes::Site;
+    // Every request needs the Owner's password; WebRoutes also refuses a POST without the
+    // pages' header.
+    routes_.setPolicy(Site::Management,
+                      {[this](const HttpRequest& request) { return authorize(request); },
+                       "Use the management page."});
     routes_.on(Site::Management, HttpMethod::Get, "/",
-               [this](const HttpRequest& request)
-               {
-                   if (authorize(request))
-                   {
-                       web::sendManagementPage(routes_.http());
-                   }
-               });
+               [this](const HttpRequest&) { web::sendManagementPage(routes_.http()); });
     routes_.on(Site::Management, HttpMethod::Get, "/api/status",
-               [this](const HttpRequest& request)
+               [this](const HttpRequest&)
                {
-                   if (authorize(request))
-                   {
-                       JsonWriter json;
-                       writeJson(json, status_());
-                       routes_.http().send(200, "application/json", json.str());
-                   }
+                   JsonWriter json;
+                   writeJson(json, status_());
+                   routes_.http().send(200, "application/json", json.str());
                });
     // The Connection History, only here: anyone in range can open the Provisioning Portal.
     routes_.on(Site::Management, HttpMethod::Get, "/api/history",
-               [this](const HttpRequest& request)
+               [this](const HttpRequest&)
                {
-                   if (authorize(request))
-                   {
-                       JsonWriter json;
-                       writeJson(json, history_, clock_.nowMs());
-                       routes_.http().send(200, "application/json", json.str());
-                   }
+                   JsonWriter json;
+                   writeJson(json, history_, clock_.nowMs());
+                   routes_.http().send(200, "application/json", json.str());
                });
     // Removing the last Saved Network here would be a Network Reset, which has its own button.
-    networksApi_.registerRoutes(Site::Management,
-                                [this](const HttpRequest& request) { return authorize(request); },
-                                {/*add=*/true, /*removeLast=*/false});
-    settingsApi_.registerRoutes(Site::Management,
-                                [this](const HttpRequest& request) { return authorize(request); });
-    branding_.registerRoutes(Site::Management,
-                             [this](const HttpRequest& request) { return authorize(request); });
+    networksApi_.registerRoutes(Site::Management, {/*add=*/true, /*removeLast=*/false});
+    settingsApi_.registerRoutes(Site::Management);
+    branding_.registerRoutes(Site::Management);
     registerAction("/api/restart", "restart", &Actions::restart);
     registerAction("/api/network-reset", "Network Reset", &Actions::networkReset);
     registerAction("/api/factory-reset", "Factory Reset", &Actions::factoryReset);
     routes_.on(Site::Management, HttpMethod::Post, "/api/settings-reset",
-               [this](const HttpRequest& request)
+               [this](const HttpRequest&)
                {
-                   if (!allowAction(request, "Settings Reset"))
-                   {
-                       return;
-                   }
+                   log_.info("mgmt", "Settings Reset requested");
                    const bool done = actions_.settingsReset();
                    routes_.http().send(done ? 200 : 500, "application/json",
                                        done ? "{\"ok\":true}" : "{\"error\":\"not-stored\"}");
                });
     // Synchronise now (US18.6.1), at once: the answer says whether a sync started.
     routes_.on(Site::Management, HttpMethod::Post, "/api/time/sync",
-               [this](const HttpRequest& request)
+               [this](const HttpRequest&)
                {
-                   if (!allowAction(request, "time sync"))
-                   {
-                       return;
-                   }
+                   log_.info("mgmt", "time sync requested");
                    const bool started = actions_.syncTime && actions_.syncTime();
                    routes_.http().send(started ? 200 : 409, "application/json",
                                        started ? "{\"ok\":true}" : "{\"error\":\"time-off\"}");
@@ -233,52 +216,32 @@ void ManagementInterface::registerRoutes()
         routes_.on(Site::Management, route.method, route.path,
                    [this, route](const HttpRequest& request)
                    {
-                       const bool allowed =
-                           route.action ? allowAction(request, route.name) : authorize(request);
-                       if (allowed)
+                       if (route.method == HttpMethod::Post)
                        {
-                           route.handler(request, routes_.http());
+                           log_.info("mgmt", "%s requested", route.name);
                        }
+                       route.handler(request, routes_.http());
                    });
     }
 }
 
-void ManagementInterface::addRoute(HttpMethod method, const std::string& path, bool action,
-                                   const char* name, RouteHandler handler)
+void ManagementInterface::addRoute(HttpMethod method, const std::string& path, const char* name,
+                                   RouteHandler handler)
 {
-    extraRoutes_.push_back({method, path, action, name, std::move(handler)});
+    extraRoutes_.push_back({method, path, name, std::move(handler)});
 }
 
 void ManagementInterface::registerAction(const char* path, const char* name,
                                          std::function<void()> Actions::* action)
 {
     routes_.on(WebRoutes::Site::Management, HttpMethod::Post, path,
-               [this, name, action](const HttpRequest& request)
+               [this, name, action](const HttpRequest&)
                {
-                   if (!allowAction(request, name))
-                   {
-                       return;
-                   }
+                   log_.info("mgmt", "%s requested", name);
                    pending_ = actions_.*action;
                    actionAtMs_ = clock_.nowMs() + kActionDelayMs;
                    routes_.http().send(200, "application/json", "{\"ok\":true}");
                });
-}
-
-bool ManagementInterface::allowAction(const HttpRequest& request, const char* name)
-{
-    if (!authorize(request))
-    {
-        return false;
-    }
-    if (request.header("X-Requested-With").value_or("") != "EspManager")
-    {
-        log_.warn("mgmt", "refused %s without X-Requested-With", name);
-        routes_.http().send(403, "text/plain", "Use the management page.");
-        return false;
-    }
-    log_.info("mgmt", "%s requested", name);
-    return true;
 }
 
 bool ManagementInterface::authorize(const HttpRequest& request)

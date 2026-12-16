@@ -476,14 +476,14 @@ void UpdateManager::writeJson(JsonWriter& json) const
 
 void UpdateManager::addRoutes(ManagementInterface& management)
 {
-    management.addRoute(HttpMethod::Get, "/api/updates", false, "updates",
+    management.addRoute(HttpMethod::Get, "/api/updates", "updates",
                         [this](const HttpRequest&, HttpServer& http)
                         {
                             JsonWriter json;
                             writeJson(json);
                             http.send(200, "application/json", json.str());
                         });
-    management.addRoute(HttpMethod::Post, "/api/updates/check", true, "update check",
+    management.addRoute(HttpMethod::Post, "/api/updates/check", "update check",
                         [this](const HttpRequest&, HttpServer& http)
                         {
                             const uint32_t before = failures_;
@@ -500,7 +500,7 @@ void UpdateManager::addRoutes(ManagementInterface& management)
                                 .endObject();
                             http.send(409, "application/json", json.str());
                         });
-    management.addRoute(HttpMethod::Post, "/api/updates/install", true, "update install",
+    management.addRoute(HttpMethod::Post, "/api/updates/install", "update install",
                         [this](const HttpRequest&, HttpServer& http)
                         {
                             const bool available = state_ == UpdateState::Available;
@@ -533,7 +533,7 @@ void UpdateManager::addRoutes(ManagementInterface& management)
                         });
     if (allowUpload_)
     {
-        management.addRoute(HttpMethod::Post, "/api/updates/upload", true, "update upload",
+        management.addRoute(HttpMethod::Post, "/api/updates/upload", "update upload",
                             [this](const HttpRequest& request, HttpServer& http)
                             { handleUpload(request, http); });
     }

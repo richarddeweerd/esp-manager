@@ -183,7 +183,8 @@ void test_a_network_provisioned_in_the_portal_ends_the_disconnect()
     TEST_ASSERT_EQUAL(PortalState::Active, device.esp.portalState());
     device.fakes.http.localIp = device.fakes.wifi.apIp;
     const auto response = device.fakes.http.request(
-        HttpMethod::Post, "/api/connect", {{"ssid", "Office"}, {"password", "another password"}});
+        HttpMethod::Post, "/api/connect", {{"ssid", "Office"}, {"password", "another password"}},
+        {{"X-Requested-With", "EspManager"}});
     TEST_ASSERT_EQUAL_INT(200, response.status);
     device.esp.process();
     device.fakes.wifi.completeConnect();
@@ -206,7 +207,8 @@ void test_a_trial_that_fails_while_disconnected_stays_idle()
     device.esp.process();
     device.fakes.http.localIp = device.fakes.wifi.apIp;
     device.fakes.http.request(HttpMethod::Post, "/api/connect",
-                              {{"ssid", "Office"}, {"password", "wrong password"}});
+                              {{"ssid", "Office"}, {"password", "wrong password"}},
+                              {{"X-Requested-With", "EspManager"}});
     device.esp.process();
     device.fakes.wifi.failConnect(FailureReason::WrongPassword);
     device.esp.process();

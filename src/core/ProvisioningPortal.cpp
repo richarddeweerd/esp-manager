@@ -273,11 +273,18 @@ void ProvisioningPortal::registerRoutes()
     }
     routesRegistered_ = true;
     using Site = WebRoutes::Site;
+    // Anyone on the access point may use the portal; every request counts as activity, which
+    // keeps it open (setTimeout()).
+    routes_.setPolicy(Site::Portal, {[this](const HttpRequest&)
+                                     {
+                                         seen();
+                                         return true;
+                                     },
+                                     "Use the setup page."});
 
     routes_.on(Site::Portal, HttpMethod::Get, "/",
                [this](const HttpRequest& request)
                {
-                   seen();
                    // Asked for under another name, which only the captive DNS gives out: move
                    // the browser to the access point's address, so the page's own requests and
                    // a reload keep working.
@@ -291,62 +298,28 @@ void ProvisioningPortal::registerRoutes()
                    web::sendPortalPage(http_);
                });
     routes_.on(Site::Portal, HttpMethod::Get, "/api/scan",
-               [this](const HttpRequest& request)
-               {
-                   seen();
-                   sendScan(request);
-               });
+               [this](const HttpRequest& request) { sendScan(request); });
     routes_.on(Site::Portal, HttpMethod::Get, "/api/setup",
-               [this](const HttpRequest&)
-               {
-                   seen();
-                   sendSetup();
-               });
+               [this](const HttpRequest&) { sendSetup(); });
     routes_.on(Site::Portal, HttpMethod::Get, "/api/status",
                [this](const HttpRequest&)
                {
-                   seen();
                    JsonWriter json;
                    writeJson(json, status_());
                    http_.send(200, "application/json", json.str());
                });
     routes_.on(Site::Portal, HttpMethod::Post, "/api/connect",
-               [this](const HttpRequest& request)
-               {
-                   seen();
-                   receiveNetwork(request);
-               });
+               [this](const HttpRequest& request) { receiveNetwork(request); });
     routes_.on(Site::Portal, HttpMethod::Get, "/api/result",
-               [this](const HttpRequest&)
-               {
-                   seen();
-                   sendResult();
-               });
+               [this](const HttpRequest&) { sendResult(); });
     // The Owner may remove and reorder Saved Networks here; adding goes through /api/connect.
-    networksApi_.registerRoutes(Site::Portal,
-                                [this](const HttpRequest&)
-                                {
-                                    seen();
-                                    return true;
-                                },
-                                {});
-    settingsApi_.registerRoutes(Site::Portal,
-                                [this](const HttpRequest&)
-                                {
-                                    seen();
-                                    return true;
-                                });
-    branding_.registerRoutes(Site::Portal,
-                             [this](const HttpRequest&)
-                             {
-                                 seen();
-                                 return true;
-                             });
+    networksApi_.registerRoutes(Site::Portal, {});
+    settingsApi_.registerRoutes(Site::Portal);
+    branding_.registerRoutes(Site::Portal);
     // Every other address: the phones' connectivity checks and whatever the Owner typed.
     routes_.onNotFound(Site::Portal,
                        [this](const HttpRequest&)
                        {
-                           seen();
                            if (dnsRunning_)
                            {
                                http_.sendRedirect(pageUrl());

@@ -79,7 +79,13 @@ struct Device
                                     HttpRequest::Fields args = {})
     {
         fakes.http.localIp = fakes.wifi.apIp;
-        return keep(fakes.http.request(method, path, std::move(args)));
+        // As the page does: every POST carries the header (WebRoutes refuses one without).
+        HttpRequest::Fields headers;
+        if (method == HttpMethod::Post)
+        {
+            headers.emplace_back("X-Requested-With", "EspManager");
+        }
+        return keep(fakes.http.request(method, path, std::move(args), std::move(headers)));
     }
 
     // Logs in on the station's address, as the Owner's browser would, and keeps both answers.

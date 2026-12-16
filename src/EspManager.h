@@ -259,9 +259,9 @@ private:
     NetworkTime time_{platform_.time, platform_.clock, connection_, settings_, events_, log_};
     // Made by the first updates() call; only used through its virtual functions otherwise.
     std::unique_ptr<UpdateManager> updates_;
-    WebRoutes routes_{platform_.wifi, platform_.http};
+    WebRoutes routes_{platform_.wifi, platform_.http, log_};
     SavedNetworksApi networksApi_{routes_, networks_, connection_, log_};
-    SettingsApi settingsApi_{routes_, settings_, log_};
+    SettingsApi settingsApi_{routes_, settings_};
     Branding branding_{routes_, log_};
     ManagementInterface management_{routes_,
                                     networksApi_,

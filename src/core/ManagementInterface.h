@@ -122,9 +122,9 @@ private:
     friend class UpdateManager;
 
     // Adds a route behind the password, for a part that only exists in some sketches (firmware
-    // updates). With `action`, a request must also carry `X-Requested-With: EspManager`, like
-    // the Device tab's buttons. Call it before begin(). `name` is for the log.
-    void addRoute(HttpMethod method, const std::string& path, bool action, const char* name,
+    // updates). A POST, like the Device tab's buttons, must also carry the pages' header
+    // (WebRoutes). Call it before begin(). `name` is for the log.
+    void addRoute(HttpMethod method, const std::string& path, const char* name,
                   RouteHandler handler);
 
     // Driven by EspManager.
@@ -135,8 +135,6 @@ private:
     // True if `request` carries the Owner's credentials. Otherwise answers it with the 401
     // challenge itself.
     bool authorize(const HttpRequest& request);
-    // authorize(), and the request comes from the page itself. Otherwise answers it.
-    bool allowAction(const HttpRequest& request, const char* name);
     // POST /api/restart, /api/network-reset and /api/factory-reset.
     void registerAction(const char* path, const char* name,
                         std::function<void()> Actions::* action);
@@ -146,7 +144,6 @@ private:
     {
         HttpMethod method;
         std::string path;
-        bool action;
         const char* name;
         RouteHandler handler;
     };

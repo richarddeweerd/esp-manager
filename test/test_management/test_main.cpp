@@ -405,7 +405,8 @@ struct Portal : Device
     {
         fakes.http.localIp = fakes.wifi.apIp;
         FakeHttpServer::Response response =
-            fakes.http.request(HttpMethod::Post, "/api/connect", std::move(form));
+            fakes.http.request(HttpMethod::Post, "/api/connect", std::move(form),
+                               {{"X-Requested-With", "EspManager"}});
         esp.process();
         return response;
     }

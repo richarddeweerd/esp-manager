@@ -145,7 +145,8 @@ void test_network_reset_during_a_portal_test_fails_the_test()
     esp.begin();
     esp.process();
     fakes.http.request(HttpMethod::Post, "/api/connect",
-                       {{"ssid", "Home"}, {"password", "correct horse"}});
+                       {{"ssid", "Home"}, {"password", "correct horse"}},
+                       {{"X-Requested-With", "EspManager"}});
     esp.process();
     esp.networkReset();
     esp.process();

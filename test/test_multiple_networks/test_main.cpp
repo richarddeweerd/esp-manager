@@ -488,6 +488,8 @@ void test_management_changes_need_the_password_and_the_page_header()
             d.manage(HttpMethod::Post, path,
                      {{"ssid", "A"}, {"position", "1"}, {"password", password("A")}}, {});
         TEST_ASSERT_EQUAL_INT_MESSAGE(403, response.status, path);
+        // In the Management Interface's words, not the Provisioning Portal's (#70).
+        TEST_ASSERT_EQUAL_STRING("Use the management page.", response.body.c_str());
     }
     TEST_ASSERT_EQUAL_STRING("A,B", d.order().c_str());
 }
@@ -537,15 +539,15 @@ void test_portal_refuses_a_new_network_when_full_before_testing_it()
     Portal d(fakes, {"A"});
     TEST_ASSERT_TRUE(d.esp.networks().setMaxNetworks(1));
     const size_t attempts = fakes.wifi.connectCalls.size();
-    FakeHttpServer::Response response = d.portal(HttpMethod::Post, "/api/connect",
-                                                 {{"ssid", "B"}, {"password", password("B")}}, {});
+    FakeHttpServer::Response response =
+        d.portal(HttpMethod::Post, "/api/connect", {{"ssid", "B"}, {"password", password("B")}});
     TEST_ASSERT_EQUAL_INT(409, response.status);
     TEST_ASSERT_EQUAL_STRING("{\"error\":\"full\"}", response.body.c_str());
     TEST_ASSERT_EQUAL_size_t(attempts, fakes.wifi.connectCalls.size());
 
     // The Saved Network itself can still be tested again, for a new password say.
     response = d.portal(HttpMethod::Post, "/api/connect",
-                        {{"ssid", "A"}, {"password", "another password"}}, {});
+                        {{"ssid", "A"}, {"password", "another password"}});
     TEST_ASSERT_EQUAL_INT(200, response.status);
     TEST_ASSERT_EQUAL_STRING("A", fakes.wifi.connectCalls.back().ssid.c_str());
 }
@@ -554,7 +556,7 @@ void test_portal_puts_a_tested_network_on_top()
 {
     FakePlatform fakes;
     Portal d(fakes, {"B", "A"});  // A,B
-    d.portal(HttpMethod::Post, "/api/connect", {{"ssid", "C"}, {"password", password("C")}}, {});
+    d.portal(HttpMethod::Post, "/api/connect", {{"ssid", "C"}, {"password", password("C")}});
     fakes.wifi.completeConnect();
     d.esp.process();
     TEST_ASSERT_EQUAL_STRING("C,A,B", d.order().c_str());
@@ -664,7 +666,7 @@ void test_portal_tests_a_static_address_before_saving_it()
     FakePlatform fakes;
     Portal d(fakes, {"A"});
     FakeHttpServer::Response response =
-        d.portal(HttpMethod::Post, "/api/connect", staticFields("B"), {});
+        d.portal(HttpMethod::Post, "/api/connect", staticFields("B"));
     TEST_ASSERT_EQUAL_INT(200, response.status);
     const auto& attempt = fakes.wifi.connectCalls.back();
     TEST_ASSERT_EQUAL_STRING("B", attempt.ssid.c_str());
@@ -687,7 +689,7 @@ void test_portal_refuses_an_invalid_static_address_before_testing_it()
     Portal d(fakes, {"A"});
     const size_t attempts = fakes.wifi.connectCalls.size();
     const FakeHttpServer::Response response = d.portal(
-        HttpMethod::Post, "/api/connect", with(staticFields("B"), "gateway", "192.168.1.256"), {});
+        HttpMethod::Post, "/api/connect", with(staticFields("B"), "gateway", "192.168.1.256"));
     TEST_ASSERT_EQUAL_INT(400, response.status);
     TEST_ASSERT_EQUAL_STRING("{\"error\":\"address-invalid\"}", response.body.c_str());
     TEST_ASSERT_EQUAL_size_t(attempts, fakes.wifi.connectCalls.size());
@@ -823,7 +825,7 @@ void test_the_portal_raises_networks_changed_for_its_changes()
     d.portal(HttpMethod::Post, "/api/networks/remove", {{"ssid", "B"}});
     TEST_ASSERT_EQUAL_INT(1, changes.deliver());
 
-    d.portal(HttpMethod::Post, "/api/connect", {{"ssid", "C"}, {"password", password("C")}}, {});
+    d.portal(HttpMethod::Post, "/api/connect", {{"ssid", "C"}, {"password", password("C")}});
     TEST_ASSERT_EQUAL_INT(0, changes.deliver());  // not saved while it's tested
     fakes.wifi.completeConnect();
     TEST_ASSERT_EQUAL_INT(1, changes.deliver());

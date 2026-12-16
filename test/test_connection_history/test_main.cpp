@@ -143,7 +143,8 @@ void test_a_failed_portal_test_isnt_recorded()
     d.esp.process();
     d.fakes.http.localIp = d.fakes.wifi.apIp;
     const auto response = d.fakes.http.request(espmgr::HttpMethod::Post, "/api/connect",
-                                               {{"ssid", "Cafe"}, {"password", "wrong password"}});
+                                               {{"ssid", "Cafe"}, {"password", "wrong password"}},
+                                               {{"X-Requested-With", "EspManager"}});
     TEST_ASSERT_EQUAL_INT(200, response.status);
     d.esp.process();
     d.fakes.wifi.failConnect(FailureReason::WrongPassword);

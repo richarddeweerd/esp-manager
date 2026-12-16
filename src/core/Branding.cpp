@@ -86,32 +86,11 @@ bool Branding::setLogo(const uint8_t* data, size_t size, const char* contentType
     return true;
 }
 
-void Branding::registerRoutes(WebRoutes::Site site, Authorize authorize)
+void Branding::registerRoutes(WebRoutes::Site site)
 {
-    routes_.on(site, HttpMethod::Get, "/api/ui",
-               [this, authorize](const HttpRequest& request)
-               {
-                   if (authorize(request))
-                   {
-                       sendUi();
-                   }
-               });
-    routes_.on(site, HttpMethod::Get, "/custom.css",
-               [this, authorize](const HttpRequest& request)
-               {
-                   if (authorize(request))
-                   {
-                       sendCss();
-                   }
-               });
-    routes_.on(site, HttpMethod::Get, "/logo",
-               [this, authorize](const HttpRequest& request)
-               {
-                   if (authorize(request))
-                   {
-                       sendLogo();
-                   }
-               });
+    routes_.on(site, HttpMethod::Get, "/api/ui", [this](const HttpRequest&) { sendUi(); });
+    routes_.on(site, HttpMethod::Get, "/custom.css", [this](const HttpRequest&) { sendCss(); });
+    routes_.on(site, HttpMethod::Get, "/logo", [this](const HttpRequest&) { sendLogo(); });
 }
 
 void Branding::sendUi()

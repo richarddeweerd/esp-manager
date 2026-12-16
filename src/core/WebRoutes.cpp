@@ -5,7 +5,8 @@
 namespace espmgr
 {
 
-WebRoutes::WebRoutes(WifiDriver& wifi, HttpServer& http) : wifi_(wifi), http_(http)
+WebRoutes::WebRoutes(WifiDriver& wifi, HttpServer& http, Logger& log)
+    : wifi_(wifi), http_(http), log_(log)
 {
     http_.onNotFound([this](const HttpRequest& request) { dispatch(request, std::string()); });
 }
@@ -27,6 +28,28 @@ void WebRoutes::on(Site site, HttpMethod method, const std::string& path, HttpHa
 void WebRoutes::onNotFound(Site site, HttpHandler handler)
 {
     notFound_[index(site)] = std::move(handler);
+}
+
+void WebRoutes::setPolicy(Site site, Policy policy)
+{
+    policies_[index(site)] = std::move(policy);
+}
+
+bool WebRoutes::admitted(Site site, const HttpRequest& request)
+{
+    const Policy& policy = policies_[index(site)];
+    if (policy.admit && !policy.admit(request))
+    {
+        return false;
+    }
+    if (request.method == HttpMethod::Post &&
+        request.header("X-Requested-With").value_or("") != "EspManager")
+    {
+        log_.warn("web", "refused POST %s without X-Requested-With", request.path.c_str());
+        http_.send(403, "text/plain", policy.refusal);
+        return false;
+    }
+    return true;
 }
 
 void WebRoutes::registerPath(HttpMethod method, const std::string& path)
@@ -82,14 +105,20 @@ void WebRoutes::dispatch(const HttpRequest& request, const std::string& path)
             if (route.site == site && route.path == path &&
                 (route.method == HttpMethod::Any || route.method == request.method))
             {
-                route.handler(request);
+                if (admitted(site, request))
+                {
+                    route.handler(request);
+                }
                 return;
             }
         }
     }
     if (notFound_[index(site)])
     {
-        notFound_[index(site)](request);
+        if (admitted(site, request))
+        {
+            notFound_[index(site)](request);
+        }
     }
     else
     {
