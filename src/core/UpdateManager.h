@@ -164,10 +164,10 @@ public:
     // Removes the install condition.
     UpdateManager& setInstallCondition(std::nullptr_t);
     // The memory a check or a download needs before it starts: free heap and the largest free
-    // block, in bytes (72 KB and 20 KB by default; 0 skips that test). With less, check() and
-    // install() fail with LowMemory, and an automatic check is put off a minute without
-    // onUpdateFailed. An upload from the Management Interface, which uses no TLS, needs
-    // kMinFreeHeapUpload instead.
+    // block, in bytes (72 KB and 20 KB by default; 0 skips that test), tested on the next
+    // process() after onUpdateStarting. With less, a check or install asked for fails with
+    // LowMemory through onUpdateFailed, and an automatic check is put off a minute without it. An
+    // upload from the Management Interface, which uses no TLS, needs kMinFreeHeapUpload instead.
     UpdateManager& setMinFreeMemory(uint32_t freeHeap, uint32_t largestBlock);
     // Restarts 2 s after installing (the default). With false, the sketch restarts when it
     // suits; the new firmware starts then.
@@ -205,14 +205,15 @@ public:
 
     // --- Actions ---
 
-    // Fetches the Manifest now. Says whether it started, and why not if it didn't: NotReady (no
-    // server, not connected), Busy, or Refused with LowMemory (also raised through
-    // onUpdateFailed). Converts to bool: true when started.
+    // Fetches the Manifest now: onUpdateStarting at once, the connection on the next process()
+    // once there's memory for it. Says whether it started, and why not if it didn't: NotReady
+    // (no server, not connected) or Busy. Converts to bool: true when started.
     UpdateStart check();
     // Installs the update check() found. Says whether it started, and why not if it didn't:
     // NothingAvailable, NotReady, Busy, or Refused with the reason, such as the install
     // condition (Blocked, with its reason), a missing Public Key or too little space, which is
-    // also raised through onUpdateFailed. Converts to bool: true when started.
+    // also raised through onUpdateFailed. The download starts like check()'s connection.
+    // Converts to bool: true when started.
     UpdateStart install();
     // Confirms pending firmware. False if the running firmware isn't pending.
     bool markValid();
@@ -286,21 +287,26 @@ private:
     // Logs an install condition's refusal of `version` (the Offer's if empty).
     void logBlocked(const char* refusing, const std::string& reason,
                     const std::string& version = "") const;
-    // Whether a check or download waits a process() for its onUpdateStarting listeners.
-    bool waitsForListeners() const;
-    // Raises onUpdateStarting for `activity`, which then waits for its listeners.
-    void announce(UpdateActivity activity);
-    // Starts the check or download announce() put off, once its listeners have run.
-    void startAnnounced();
-    // Raises onUpdateEnded for the activity whose connection opened, if one did.
+    // The one runner for connections to the Update Server: raises onUpdateStarting and sets
+    // state_ to Checking or Downloading at once. Once the listeners have run (they may free
+    // memory), process() calls runActivity(), which tests the memory and opens the connection,
+    // or refuses; onUpdateEnded always follows, from endActivity().
+    void beginActivity(UpdateActivity kind, UpdateMethod method);
+    void runActivity();
+    // Whether an activity waits for its onUpdateStarting listeners.
+    bool announcing() const
+    {
+        return activity_ && activity_->waiting;
+    }
+    // Raises onUpdateEnded for the running activity, if there is one.
     void endActivity();
     // Opens the connection for a check; false if the driver can't start one.
-    bool startCheck(UpdateMethod method);
+    bool startCheck();
     void finishCheck(const UpdateDriver::Status& status);
     void judgeCheck(const UpdateDriver::Status& status);
     UpdateStart startInstall(UpdateMethod method);
-    // The memory check and the download itself, after startInstall()'s other checks.
-    UpdateStart startDownload();
+    // Opens the connection for the download; false if the driver can't start one.
+    bool startDownload();
     void processDownload(const UpdateDriver::Status& status);
     // What came of an upload request: with Started, the port and the one-time token the page
     // sends the image with; notNewer for the same or an older version (no onUpdateFailed).
@@ -365,21 +371,25 @@ private:
     uint64_t begunAtMs_ = 0;
     UpdateState state_ = UpdateState::Idle;
     UpdateMethod method_ = UpdateMethod::Manual;
-    UpdateMethod checkMethod_ = UpdateMethod::Manual;
     // The trust rules and the checks before installing, for both kinds of Offer.
     UpdateAdmission admission_{log_, system_};
     // The Offer check() found, or the upload being received.
     Offer offer_;
     // The last version onUpdateAvailable was raised for, so it's raised once per version.
     std::string announced_;
-    // A check or download announced with onUpdateStarting, waiting for its listeners
-    // (`announcedReady_`) before it starts; state_ is already Checking or Downloading.
-    std::optional<UpdateActivity> announcedActivity_;
-    bool announcedReady_ = false;
-    // What state_ goes back to if an announced check doesn't start.
-    UpdateState stateBeforeAnnounce_ = UpdateState::Idle;
-    // The activity whose connection is open, or was until its outcome; onUpdateEnded is due.
-    std::optional<UpdateActivity> activity_;
+    // The connection to the Update Server between onUpdateStarting and onUpdateEnded.
+    struct Activity
+    {
+        UpdateActivity kind = UpdateActivity::Check;
+        // A check's; a download's is method_.
+        UpdateMethod method = UpdateMethod::Manual;
+        // onUpdateStarting's, from Events: until it's delivered, the connection waits.
+        uint64_t ticket = 0;
+        bool waiting = true;
+        // What state_ goes back to if a check doesn't start.
+        UpdateState stateBefore = UpdateState::Idle;
+    };
+    std::optional<Activity> activity_;
     // An automatic install was tried for this check's result; the next check clears it.
     bool autoInstallTried_ = false;
     uint8_t percent_ = 0;

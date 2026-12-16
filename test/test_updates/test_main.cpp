@@ -129,11 +129,19 @@ struct Device
         esp.process();
     }
 
+    // Lets onUpdateStarting's listeners run, then the connection to the Update Server open.
+    void settle()
+    {
+        esp.process();
+        esp.process();
+    }
+
     // Checks and answers with `json`.
     void checkWith(const std::string& json)
     {
         TEST_ASSERT_TRUE(updates().check());
-        esp.process();
+        esp.process();  // onUpdateStarting's listeners
+        esp.process();  // the connection opens
         fakes.updates.finishFetch(json);
         esp.process();
     }
@@ -144,7 +152,8 @@ struct Device
         checkWith(manifest("2.0.0"));
         TEST_ASSERT_EQUAL(UpdateState::Available, updates().state());
         TEST_ASSERT_TRUE(updates().install());
-        esp.process();
+        esp.process();  // onUpdateStarting's listeners
+        esp.process();  // the download starts
         fakes.updates.finishDownload(kSize, imageHash());
         esp.process();  // download done: verifying
         esp.process();  // verified and installed
@@ -206,6 +215,10 @@ void test_a_check_fetches_the_manifest_with_headers_and_root_ca()
     TEST_ASSERT_TRUE(d.updates().check());
     TEST_ASSERT_EQUAL(UpdateState::Checking, d.updates().state());
     TEST_ASSERT_FALSE(d.updates().check());  // busy
+    // The connection opens once onUpdateStarting's listeners have run.
+    TEST_ASSERT_EQUAL(0, d.fakes.updates.fetches);
+    d.esp.process();
+    d.esp.process();
     TEST_ASSERT_EQUAL(1, d.fakes.updates.fetches);
     const espmgr::UpdateRequest& request = d.fakes.updates.requests.back();
     TEST_ASSERT_EQUAL_STRING("https://updates.example.com/lamp/stable.json", request.url.c_str());
@@ -267,6 +280,7 @@ void test_a_check_short_of_memory_reports_low_memory_and_logs_the_heap()
     d.connect();
     TEST_ASSERT_TRUE(d.updates().check());
     d.esp.process();
+    d.esp.process();  // the connection opens
     d.fakes.updates.failToOpen(UpdateErrorCode::LowMemory, 2620, 1812);
     d.esp.process();
     TEST_ASSERT_EQUAL(1, d.failures.size());
@@ -282,6 +296,7 @@ void test_a_failure_without_measurements_logs_no_memory_line()
     d.connect();
     TEST_ASSERT_TRUE(d.updates().check());
     d.esp.process();
+    d.esp.process();  // the connection opens
     d.fakes.updates.fail(UpdateErrorCode::ServerUnreachable);
     d.esp.process();
     TEST_ASSERT_FALSE(d.fakes.log.contains("memory when the connection failed"));
@@ -293,6 +308,7 @@ void test_a_failed_check_raises_the_error_and_keeps_what_was_available()
     d.connect();
     TEST_ASSERT_TRUE(d.updates().check());
     d.esp.process();
+    d.esp.process();  // the connection opens
     d.fakes.updates.fail(UpdateErrorCode::ServerUnreachable);
     d.esp.process();
     TEST_ASSERT_EQUAL(UpdateState::Idle, d.updates().state());
@@ -303,6 +319,7 @@ void test_a_failed_check_raises_the_error_and_keeps_what_was_available()
     d.checkWith(manifest("2.0.0"));
     TEST_ASSERT_TRUE(d.updates().check());
     d.esp.process();
+    d.esp.process();  // the connection opens
     d.fakes.updates.fail(UpdateErrorCode::HttpStatus, 404);
     d.esp.process();
     TEST_ASSERT_EQUAL(UpdateErrorCode::HttpStatus, d.failures.back().code);
@@ -401,6 +418,7 @@ void test_changing_a_signed_field_breaks_the_signature()
         replaced(good, R"("url":"fw.bin")", R"("url":"https://mirror.example.com/fw.bin")"));
     TEST_ASSERT_EQUAL(UpdateState::Available, d.updates().state());
     TEST_ASSERT_TRUE(d.updates().install());
+    d.settle();
     TEST_ASSERT_EQUAL_STRING("https://mirror.example.com/fw.bin",
                              d.fakes.updates.requests.back().url.c_str());
 }
@@ -520,6 +538,7 @@ void test_an_installed_downgrade_is_recorded()
     d.checkWith(downgradeManifest());
     TEST_ASSERT_TRUE(d.updates().install());
     d.esp.process();
+    d.esp.process();  // the connection opens
     d.fakes.updates.finishDownload(kSize, imageHash());
     d.esp.process();
     d.esp.process();
@@ -539,6 +558,8 @@ void test_an_install_downloads_verifies_activates_and_restarts()
     d.checkWith(manifest("2.0.0"));
     TEST_ASSERT_TRUE(d.updates().install());
     TEST_ASSERT_EQUAL(UpdateState::Downloading, d.updates().state());
+    TEST_ASSERT_EQUAL(0, d.fakes.updates.downloads);
+    d.settle();
     TEST_ASSERT_EQUAL(1, d.fakes.updates.downloads);
     TEST_ASSERT_EQUAL_STRING("https://updates.example.com/lamp/fw.bin",
                              d.fakes.updates.requests.back().url.c_str());
@@ -607,6 +628,7 @@ void test_install_without_a_public_key_is_refused_unless_allowed()
     d.updates().allowUnsigned();
     TEST_ASSERT_TRUE(d.updates().install());
     d.esp.process();
+    d.esp.process();  // the connection opens
     d.fakes.updates.finishDownload(kSize, imageHash());
     d.esp.process();
     d.esp.process();
@@ -636,13 +658,6 @@ void test_check_says_why_it_didnt_start()
     d.fakes.wifi.completeConnect(11);
     d.esp.process();
 
-    d.fakes.system.heap = 30000;
-    start = d.updates().check();
-    TEST_ASSERT_EQUAL(UpdateStart::Kind::Refused, start.kind);
-    TEST_ASSERT_EQUAL(UpdateErrorCode::LowMemory, start.error);
-    TEST_ASSERT_FALSE(start);
-    d.fakes.system.heap = 80000;
-
     start = d.updates().check();
     TEST_ASSERT_EQUAL(UpdateStart::Kind::Started, start.kind);
     TEST_ASSERT_TRUE(start);
@@ -660,7 +675,7 @@ void test_install_says_why_it_didnt_start()
     TEST_ASSERT_EQUAL(UpdateStart::Kind::NothingAvailable, d.updates().install().kind);
     TEST_ASSERT_TRUE(d.updates().check());
     TEST_ASSERT_EQUAL(UpdateStart::Kind::Busy, d.updates().install().kind);
-    d.esp.process();
+    d.settle();
     d.fakes.updates.finishFetch(manifest("2.0.0"));
     d.esp.process();
     TEST_ASSERT_EQUAL(UpdateState::Available, d.updates().state());
@@ -682,9 +697,6 @@ void test_install_says_why_it_didnt_start()
     TEST_ASSERT_EQUAL(UpdateStart::Kind::Refused, start.kind);
     TEST_ASSERT_EQUAL(UpdateErrorCode::NoSpace, start.error);
     d.fakes.updates.slot = kSize;
-    d.fakes.system.heap = 30000;
-    TEST_ASSERT_EQUAL(UpdateErrorCode::LowMemory, d.updates().install().error);
-    d.fakes.system.heap = 80000;
 
     TEST_ASSERT_EQUAL(UpdateStart::Kind::Started, d.updates().install().kind);
     TEST_ASSERT_EQUAL(UpdateStart::Kind::Busy, d.updates().install().kind);
@@ -706,11 +718,13 @@ void test_install_checks_space_memory_and_partitions_first()
     d.esp.process();
     TEST_ASSERT_EQUAL(UpdateErrorCode::NoSpace, d.failures.back().code);
     d.fakes.updates.slot = kSize;
+    // Memory is tested once onUpdateStarting's listeners have had their chance to free some.
     d.fakes.system.heap = 30000;
-    TEST_ASSERT_FALSE(d.updates().install());
-    d.esp.process();
+    TEST_ASSERT_TRUE(d.updates().install());
+    d.settle();
     TEST_ASSERT_EQUAL(UpdateErrorCode::LowMemory, d.failures.back().code);
     TEST_ASSERT_EQUAL(0, d.fakes.updates.downloads);
+    TEST_ASSERT_EQUAL(UpdateState::Available, d.updates().state());
     d.fakes.system.heap = 80000;
     TEST_ASSERT_TRUE(d.updates().install());
 }
@@ -732,6 +746,7 @@ void test_a_wrong_size_or_hash_is_rejected()
         d.checkWith(manifest("2.0.0"));
         TEST_ASSERT_TRUE(d.updates().install());
         d.esp.process();
+        d.esp.process();  // the connection opens
         UpdateDriver::Sha256 hash = imageHash();
         if (!c.hashMatches)
         {
@@ -770,6 +785,7 @@ void test_a_failed_or_interrupted_download_keeps_the_firmware()
     d.checkWith(manifest("2.0.0"));
     TEST_ASSERT_TRUE(d.updates().install());
     d.esp.process();
+    d.esp.process();  // the connection opens
     d.fakes.updates.fail(UpdateErrorCode::DownloadFailed);
     d.esp.process();
     TEST_ASSERT_EQUAL(UpdateErrorCode::DownloadFailed, d.failures.back().code);
@@ -777,6 +793,7 @@ void test_a_failed_or_interrupted_download_keeps_the_firmware()
 
     TEST_ASSERT_TRUE(d.updates().install());
     d.esp.process();
+    d.esp.process();  // the connection opens
     d.fakes.wifi.loseConnection();
     d.esp.process();
     TEST_ASSERT_EQUAL(1, d.fakes.updates.aborts);
@@ -794,12 +811,15 @@ void test_automatic_checks_follow_the_connection_and_interval()
     d.advance(64000);
     TEST_ASSERT_EQUAL(0, d.fakes.updates.fetches);
     d.advance(1000);
+    d.settle();
     TEST_ASSERT_EQUAL(1, d.fakes.updates.fetches);
     d.fakes.updates.finishFetch(manifest("1.0.0"));
     d.esp.process();
     d.advance(UpdateManager::kDefaultCheckIntervalMs - 2000);
+    d.settle();
     TEST_ASSERT_EQUAL(1, d.fakes.updates.fetches);
     d.advance(3000);
+    d.settle();
     TEST_ASSERT_EQUAL(2, d.fakes.updates.fetches);
 }
 
@@ -809,17 +829,22 @@ void test_a_check_needs_free_heap_and_a_large_enough_block()
     d.connect();
     // Plenty free in total, but split up: TLS can't get its record buffer (#64).
     d.fakes.system.largestBlock = UpdateManager::kMinLargestBlock - 1;
-    TEST_ASSERT_FALSE(d.updates().check());
-    d.esp.process();
+    TEST_ASSERT_TRUE(d.updates().check());
+    d.settle();
     TEST_ASSERT_EQUAL(0, d.fakes.updates.fetches);
     TEST_ASSERT_EQUAL(UpdateErrorCode::LowMemory, d.failures.back().code);
     TEST_ASSERT_TRUE(d.fakes.log.contains("can't check for updates: 180000 bytes of heap free, "
                                           "largest block 20479 (needs 73728 and 20480)"));
     d.fakes.system.largestBlock = UpdateManager::kMinLargestBlock;
     d.fakes.system.heap = UpdateManager::kMinFreeHeap - 1;
-    TEST_ASSERT_FALSE(d.updates().check());
+    TEST_ASSERT_TRUE(d.updates().check());
+    d.settle();
+    TEST_ASSERT_EQUAL(0, d.fakes.updates.fetches);
+    TEST_ASSERT_EQUAL(2, d.failures.size());
     d.fakes.system.heap = UpdateManager::kMinFreeHeap;
     TEST_ASSERT_TRUE(d.updates().check());
+    d.settle();
+    TEST_ASSERT_EQUAL(1, d.fakes.updates.fetches);
 }
 
 void test_the_sketch_sets_the_memory_an_update_needs()
@@ -830,12 +855,15 @@ void test_the_sketch_sets_the_memory_an_update_needs()
     d.fakes.system.largestBlock = 12000;
     d.updates().setMinFreeMemory(30000, 12000);
     TEST_ASSERT_TRUE(d.updates().check());
+    d.settle();
     d.fakes.updates.finishFetch(manifest("2.0.0"));
     d.esp.process();
     d.updates().setMinFreeMemory(0, 0);
     d.fakes.system.heap = 1000;
     d.fakes.system.largestBlock = 1000;
     TEST_ASSERT_TRUE(d.updates().install());
+    d.settle();
+    TEST_ASSERT_EQUAL(1, d.fakes.updates.downloads);
 }
 
 void test_an_install_short_of_a_large_block_is_refused()
@@ -844,8 +872,8 @@ void test_an_install_short_of_a_large_block_is_refused()
     d.connect();
     d.checkWith(manifest("2.0.0"));
     d.fakes.system.largestBlock = 15000;
-    TEST_ASSERT_FALSE(d.updates().install());
-    d.esp.process();
+    TEST_ASSERT_TRUE(d.updates().install());
+    d.settle();
     TEST_ASSERT_EQUAL(UpdateErrorCode::LowMemory, d.failures.back().code);
     TEST_ASSERT_EQUAL(0, d.fakes.updates.downloads);
     TEST_ASSERT_EQUAL(UpdateState::Available, d.updates().state());
@@ -859,13 +887,16 @@ void test_an_automatic_check_short_of_memory_waits_a_minute_without_failing()
     d.connect();
     d.fakes.system.largestBlock = 10000;
     d.advance(65000);
+    d.settle();
     TEST_ASSERT_EQUAL(0, d.fakes.updates.fetches);
     TEST_ASSERT_TRUE(d.failures.empty());
     TEST_ASSERT_TRUE(d.fakes.log.contains("automatic update check put off a minute"));
     d.fakes.system.largestBlock = 110000;
     d.advance(UpdateManager::kLowMemoryRetryMs - 1000);
+    d.settle();
     TEST_ASSERT_EQUAL(0, d.fakes.updates.fetches);
     d.advance(2000);
+    d.settle();
     TEST_ASSERT_EQUAL(1, d.fakes.updates.fetches);
 }
 
@@ -922,6 +953,7 @@ void test_the_install_policy_installs_when_the_condition_allows()
     allowed = true;
     d.esp.process();
     TEST_ASSERT_EQUAL(UpdateState::Downloading, d.updates().state());
+    d.settle();
     TEST_ASSERT_TRUE(d.failures.empty());
     d.fakes.updates.fail(UpdateErrorCode::DownloadFailed);
     d.esp.process();
@@ -931,6 +963,7 @@ void test_the_install_policy_installs_when_the_condition_allows()
     TEST_ASSERT_EQUAL(1, d.fakes.updates.downloads);
     d.checkWith(manifest("2.0.0"));
     d.esp.process();
+    d.settle();
     TEST_ASSERT_EQUAL(2, d.fakes.updates.downloads);
 }
 
@@ -977,7 +1010,7 @@ void test_the_install_condition_refuses_an_install_by_hand()
     // Once the condition allows, the same update installs, and an older reason is gone.
     TEST_ASSERT_TRUE(d.updates().install());
     TEST_ASSERT_EQUAL(UpdateState::Downloading, d.updates().state());
-    d.esp.process();
+    d.settle();
     d.fakes.updates.finishDownload(kSize, imageHash());
     d.esp.process();
     d.esp.process();
@@ -1045,7 +1078,7 @@ void test_the_portal_waits_for_a_download()
     d.checkWith(manifest("2.0.0"));
     TEST_ASSERT_TRUE(d.updates().install());
     d.esp.startPortal();
-    d.esp.process();
+    d.settle();
     TEST_ASSERT_EQUAL(PortalState::Off, d.esp.portalState());
     d.fakes.updates.fail(UpdateErrorCode::DownloadFailed);
     d.esp.process();

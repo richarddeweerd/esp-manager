@@ -171,7 +171,8 @@ struct UpdateStart
         // install(): there's no update to install; check() first.
         NothingAvailable,
         // Refused, with `error` (also raised through onUpdateFailed): Blocked with the install
-        // condition's `reason`, Unsigned, NoSpace, NoOtaPartition or LowMemory.
+        // condition's `reason`, Unsigned, NoSpace or NoOtaPartition. Too little memory
+        // shows a process() later, through onUpdateFailed.
         Refused,
     };
 

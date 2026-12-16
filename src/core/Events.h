@@ -137,8 +137,8 @@ public:
     void raiseUpdateProgress(UpdateProgress progress);
     void raiseUpdateCompleted(UpdateInfo info);
     void raiseUpdateFailed(UpdateError error);
-    // `afterListeners`, if set, is called once the listeners have run.
-    void raiseUpdateStarting(UpdateActivity activity, std::function<void()> afterListeners = {});
+    // Returns a ticket: delivered(ticket) is true once the listeners have run.
+    uint64_t raiseUpdateStarting(UpdateActivity activity);
     void raiseUpdateEnded(UpdateActivity activity);
 
     // Calls the listeners of every queued event in the order raised, including events the
@@ -150,10 +150,18 @@ public:
         return pending_.size();
     }
 
+    // Whether the event a raise…() returned `ticket` for has been delivered.
+    bool delivered(uint64_t ticket) const
+    {
+        return delivered_ >= ticket;
+    }
+
 private:
     Logger& log_;
     std::deque<std::function<void()>> pending_;
     bool delivering_ = false;
+    // Events delivered since start-up; with pending_, the sequence number of each raised one.
+    uint64_t delivered_ = 0;
 };
 
 }  // namespace espmgr

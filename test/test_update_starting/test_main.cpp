@@ -146,20 +146,30 @@ void tearDown()
 {
 }
 
-void test_without_a_starting_listener_a_check_starts_at_once()
+// Always announced (#74): without a listener the connection opens a process() later, and the
+// memory test comes then too.
+void test_without_a_starting_listener_a_check_is_announced_too()
 {
     Device d(false);
     TEST_ASSERT_TRUE(d.updates().check());
-    TEST_ASSERT_EQUAL(1, d.fakes.updates.fetches);
+    TEST_ASSERT_EQUAL(0, d.fakes.updates.fetches);
     d.esp.process();
+    d.esp.process();
+    TEST_ASSERT_EQUAL(1, d.fakes.updates.fetches);
     d.fakes.updates.finishFetch(manifest("1.0.0"));
     d.esp.process();
     // A check that finds nothing still ends.
     d.expect({"ended check"});
+    d.events.clear();
 
-    // And a short memory still refuses at once.
+    // A check asked for short of memory fails with LowMemory, then ends.
     d.shortOfMemory();
-    TEST_ASSERT_FALSE(d.updates().check());
+    TEST_ASSERT_TRUE(d.updates().check());
+    d.esp.process();
+    d.esp.process();
+    d.esp.process();
+    TEST_ASSERT_EQUAL(1, d.fakes.updates.fetches);
+    d.expect({"failed low-memory", "ended check"});
 }
 
 void test_a_check_waits_for_the_starting_listeners()
@@ -297,7 +307,7 @@ void test_an_announced_download_fails_when_the_connection_goes()
     d.expect({"starting download after 1", "failed download-failed", "ended download"});
 }
 
-void test_an_automatic_check_is_announced_and_short_memory_fails_it()
+void test_an_automatic_check_short_of_memory_waits_a_minute()
 {
     Device d;
     d.updates().setAutoCheck(true);
@@ -312,20 +322,25 @@ void test_an_automatic_check_is_announced_and_short_memory_fails_it()
     TEST_ASSERT_EQUAL(ConnectionState::Connected, d.esp.state());
     d.events.clear();
 
+    // Announced; still short once the listeners ran: no onUpdateFailed, but the activity ends.
     d.shortOfMemory();
     d.fakes.clock.advance(UpdateManager::kFirstCheckDelayMs);
     d.esp.process();
     d.esp.process();
+    d.esp.process();
     TEST_ASSERT_EQUAL(0, d.fakes.updates.fetches);
-    d.expect({"starting check after 0", "failed low-memory", "ended check"});
+    d.expect({"starting check after 0", "ended check"});
+    TEST_ASSERT_TRUE(d.fakes.log.contains("automatic update check put off a minute"));
 
-    // The next try waits for the interval, so the sketch's connection isn't paused every minute.
+    // Tried again a minute later, with or without a listener.
     d.enoughMemory();
-    d.fakes.clock.advance(UpdateManager::kLowMemoryRetryMs * 2);
+    d.fakes.clock.advance(UpdateManager::kLowMemoryRetryMs - 1000);
+    d.esp.process();
     d.esp.process();
     d.esp.process();
     TEST_ASSERT_EQUAL(0, d.fakes.updates.fetches);
-    d.fakes.clock.advance(UpdateManager::kDefaultCheckIntervalMs);
+    d.fakes.clock.advance(1000);
+    d.esp.process();
     d.esp.process();
     d.esp.process();
     TEST_ASSERT_EQUAL(1, d.fakes.updates.fetches);
@@ -340,7 +355,7 @@ void test_activities_have_names()
 int main(int, char**)
 {
     UNITY_BEGIN();
-    RUN_TEST(test_without_a_starting_listener_a_check_starts_at_once);
+    RUN_TEST(test_without_a_starting_listener_a_check_is_announced_too);
     RUN_TEST(test_a_check_waits_for_the_starting_listeners);
     RUN_TEST(test_memory_the_listener_frees_counts);
     RUN_TEST(test_a_check_still_short_of_memory_fails_and_ends);
@@ -351,7 +366,7 @@ int main(int, char**)
     RUN_TEST(test_a_failed_download_ends);
     RUN_TEST(test_a_download_short_of_memory_after_the_listeners_fails_and_ends);
     RUN_TEST(test_an_announced_download_fails_when_the_connection_goes);
-    RUN_TEST(test_an_automatic_check_is_announced_and_short_memory_fails_it);
+    RUN_TEST(test_an_automatic_check_short_of_memory_waits_a_minute);
     RUN_TEST(test_activities_have_names);
     return UNITY_END();
 }
