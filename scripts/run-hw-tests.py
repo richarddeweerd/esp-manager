@@ -433,13 +433,23 @@ class UpdateServer:
         shutil.rmtree(self.folder, ignore_errors=True)
 
 
-def flash(port, firmware):
+def flash(port, firmware, attempts=3, wait_s=15):
+    """Writes the image. A USB-Serial/JTAG port (S3, C3) is missing while the board restarts, so
+    wait for it to appear, and try again when esptool loses it, before giving up."""
     print(f"==> Flashing {firmware} to {port}", flush=True)
-    subprocess.run(
-        [sys.executable, "-m", "esptool", "--port", port, "--baud", "460800",
-         "write-flash", "0x0", firmware],
-        check=True,
-    )
+    for attempt in range(1, attempts + 1):
+        deadline = time.monotonic() + wait_s
+        while not os.path.exists(port) and time.monotonic() < deadline:
+            time.sleep(0.2)
+        result = subprocess.run(
+            [sys.executable, "-m", "esptool", "--port", port, "--baud", "460800",
+             "write-flash", "0x0", firmware],
+        )
+        if result.returncode == 0:
+            return
+        if attempt < attempts:
+            print(f"==> Flashing failed (attempt {attempt} of {attempts}), trying again", flush=True)
+    raise subprocess.CalledProcessError(result.returncode, result.args)
 
 
 def open_port(port, timeout_s=15):
