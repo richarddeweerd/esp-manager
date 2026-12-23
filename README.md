@@ -600,10 +600,10 @@ How it travels: the page first sends the Manifest's fields to `POST /api/updates
 
 A check and a download each open an HTTPS connection, and that is where the memory goes. While one runs, the device holds the update task's 8 KB stack, 2 KB receive and 2 KB transmit buffers for HTTP, a 4 KB read buffer, and the TLS session: with Arduino-ESP32's default settings, a 16 KB incoming and a 16 KB outgoing record buffer, plus what the handshake needs to check the server's certificates. Measured peaks (free heap before, minus the lowest free heap during):
 
-| | ESP32 | ESP32-S3 |
-|---|---|---|
-| Check, server with an ECDSA P-256 certificate | 63 KB | 64 KB |
-| Download, same server | 70 KB | 73 KB |
+| | ESP32 | ESP32-S3 | ESP32-C3 |
+|---|---|---|---|
+| Check, server with an ECDSA P-256 certificate | 63 KB | 64 KB | 66 KB |
+| Download, same server | 70 KB | 73 KB | 75 KB |
 
 These come from the hardware test rig (`test/test_hw_ota` prints them on every run), with nothing else using TLS. A download needs a few KB more than a check, for writing to flash. A check against a server with a Let's Encrypt RSA chain, sampled once a second on an ESP32 in use, came to about 70 KB.
 
@@ -680,7 +680,7 @@ The pages fetch these from `GET /api/ui`, `GET /custom.css` and `GET /logo`, whi
 ## Supported hardware
 
 - ESP32, ESP32-S3 and ESP32-C3, on Arduino-ESP32 core 3.x. The library is built against 3.3.12 (pioarduino `55.03.312-1`).
-- Every change is built for all three, and every change on `main` is tested on a real ESP32 and ESP32-S3. The ESP32-C3 is only built.
+- Every change is built for all three, and every change on `main` is tested on a real ESP32, ESP32-S3 and ESP32-C3.
 - ESP8266 and Arduino-ESP32 2.x are not supported.
 
 ## Security notes
